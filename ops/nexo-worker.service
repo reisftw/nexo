@@ -1,0 +1,19 @@
+[Unit]
+Description=NEXO sync worker (standalone)
+After=network-online.target postgresql.service
+[Service]
+Type=simple
+User=nexo
+Group=nexo
+WorkingDirectory=/opt/nexo/current
+EnvironmentFile=/opt/nexo/shared/nexo.env
+ExecStart=/usr/bin/node /opt/nexo/current/src/worker/index.js
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/nexo/logs /opt/nexo/storage
+[Install]
+WantedBy=multi-user.target

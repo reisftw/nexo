@@ -1,0 +1,19 @@
+[Unit]
+Description=NEXO API (standalone)
+After=network-online.target postgresql.service
+[Service]
+Type=simple
+User=nexo
+Group=nexo
+WorkingDirectory=/opt/nexo/current
+EnvironmentFile=/opt/nexo/shared/nexo.env
+ExecStart=/usr/bin/node /opt/nexo/current/src/api/server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/nexo/logs /opt/nexo/storage
+[Install]
+WantedBy=multi-user.target

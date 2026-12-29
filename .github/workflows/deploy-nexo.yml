@@ -1,0 +1,23 @@
+name: NEXO manual release
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or tag to release
+        required: true
+        type: string
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: nexo-production
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: '${{ inputs.ref }}'}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: tar --exclude=node_modules --exclude=.git -czf nexo-release.tar.gz .
+      - run: echo 'Publishing requires the approved NEXO deployment connector and protected environment secret.'

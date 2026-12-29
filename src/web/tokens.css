@@ -1,0 +1,12 @@
+:root {
+  --nexo-navy: #14243B;
+  --nexo-teal: #1CB8AD;
+  --nexo-blue: #3976B9;
+  --nexo-graphite: #243344;
+  --nexo-surface: #F4F7FA;
+  --nexo-white: #FFFFFF;
+  --nexo-success: #176B48;
+  --nexo-warning: #92400E;
+  --nexo-danger: #B42318;
+  --nexo-font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
