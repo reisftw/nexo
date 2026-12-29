@@ -6,4 +6,6 @@ NEXO is independent and does not import the Retiradas runtime, database, cookies
 
 The supplied kit assets are local under `public/` and tokens under `src/web/`. No external asset host is required. NEXO owns its schema, session cookie, API port, worker, migrations and service templates. HubSoft is read-only. No real credentials or operational data are committed.
 
-Publication is pending independent GitHub write access, dedicated database/role, encrypted secret provider, DNS/TLS confirmation and protected release approval.
+The private repository is `https://github.com/reisftw/nexo` and the implementation PR is `https://github.com/reisftw/nexo/pull/1`. Publication is pending a dedicated database/role, encrypted secret provider, protected release approval and the isolated Nginx/TLS configuration.
+
+VPS read-only baseline: host responded normally, root filesystem had 57 GB available, Retiradas/Liliane services were active, localhost port `18520` was free, `nexo.retiradas.tech` resolved to the VPS, and `/opt/nexo` plus an NEXO Nginx virtual host did not yet exist. No server files or services were changed.
