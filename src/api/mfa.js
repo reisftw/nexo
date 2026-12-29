@@ -11,9 +11,9 @@ function key() {
 }
 function seal(value) { const iv = crypto.randomBytes(12); const cipher = crypto.createCipheriv('aes-256-gcm', key(), iv); const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]); return [iv, cipher.getAuthTag(), body].map(item => item.toString('base64url')).join('.'); }
 function open(value) { const [iv, tag, body] = String(value).split('.').map(item => Buffer.from(item, 'base64url')); const decipher = crypto.createDecipheriv('aes-256-gcm', key(), iv); decipher.setAuthTag(tag); return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8'); }
-function base32(value) { return value.replace(/=+$/,'').replace(/0/g,'O').replace(/1/g,'L'); }
+function encodeBase32(buffer) { const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits=''; for(const byte of buffer)bits+=byte.toString(2).padStart(8,'0'); let result=''; for(let i=0;i<bits.length;i+=5)result+=alphabet[parseInt(bits.slice(i,i+5).padEnd(5,'0'),2)]; return result; }
 function fromBase32(value) { const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits=''; for(const char of value.replace(/=+$/,'').toUpperCase()){const i=alphabet.indexOf(char);if(i<0)continue;bits+=i.toString(2).padStart(5,'0');}const bytes=[];for(let i=0;i+8<=bits.length;i+=8)bytes.push(parseInt(bits.slice(i,i+8),2));return Buffer.from(bytes); }
-function newSecret() { return base32(crypto.randomBytes(20).toString('base64')); }
+function newSecret() { return encodeBase32(crypto.randomBytes(20)); }
 function totp(secret, timestamp=Date.now()) { const counter=Math.floor(timestamp/1000/30); const buf=Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(counter)); const digest=crypto.createHmac('sha1',fromBase32(secret)).update(buf).digest(); const offset=digest[digest.length-1]&15; const code=(digest.readUInt32BE(offset)&0x7fffffff)%1000000; return String(code).padStart(6,'0'); }
 function verifyCode(secret, code) { const normalized=String(code||'').replace(/\D/g,''); return [totp(secret,Date.now()-30000),totp(secret),totp(secret,Date.now()+30000)].includes(normalized); }
 function otpauth(secret,email) { return `otpauth://totp/NEXO:${encodeURIComponent(email)}?secret=${secret}&issuer=NEXO&algorithm=SHA1&digits=6&period=30`; }
