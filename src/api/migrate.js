@@ -1,2 +1,2 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {fileURLToPath} from 'node:url';import {withClient} from './db.js';
-const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));await withClient(async c=>c.query(await fs.readFile(path.join(root,'..','migrations','001_initial.sql'),'utf8')));console.log('NEXO migrations applied');
+const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));const dir=path.join(root,'..','migrations');const files=(await fs.readdir(dir)).filter(name=>/^\d+_.*\.sql$/.test(name)).sort();await withClient(async c=>{for(const file of files)await c.query(await fs.readFile(path.join(dir,file),'utf8'));});console.log(`NEXO migrations applied: ${files.join(', ')}`);
