@@ -51,7 +51,7 @@ jobs:
           db_url="$(grep '^DATABASE_URL=' /opt/nexo/shared/nexo.env | cut -d= -f2-)"
           db_name="${db_url##*/}"
           db_name="${db_name%%\?*}"
-          sudo -u postgres env DATABASE_URL="postgresql://postgres@/$db_name" npm run migrate >/tmp/nexo-migrate-$sha.log 2>&1
+          sudo -u postgres env DATABASE_URL="postgresql://postgres@/$db_name?host=%2Fvar%2Frun%2Fpostgresql" npm run migrate >/tmp/nexo-migrate-$sha.log 2>&1
           chown -R nexo:nexo "$release"
           chmod -R a+rX "$release"
           ln -sfn "$release" /opt/nexo/current
