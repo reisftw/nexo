@@ -2,9 +2,9 @@ import React,{useEffect,useState}from'react';
 import{createRoot}from'react-dom/client';
 import{Activity,BarChart3,Bell,Boxes,BriefcaseBusiness,CheckCircle2,ChevronRight,ClipboardList,FileText,Gauge,Eye,EyeOff,LogOut,Menu,Network,Plus,RefreshCw,Settings,ShieldCheck,Users,MapPin,Map,UserPlus,Pencil,Save,X}from'lucide-react';
 import'./tokens.css';import'./styles.css';
-import{AdminRegionalsPage,AdminCitiesPage,AdminAccountManager}from'./adminPages.jsx';
-SettingsPage=SettingsHub;
-RegionalsPage=AdminRegionalsPage;CitiesPage=AdminCitiesPage;AccountManager=AdminAccountManager;
+import{AdminRegionalsPageV2,AdminCitiesPage,AdminAccountManager,AdminRolesPage,AdminSettingsHub}from'./adminPages.jsx';
+SettingsPage=AdminSettingsHub;
+RegionalsPage=AdminRegionalsPageV2;CitiesPage=AdminCitiesPage;AccountManager=AdminAccountManager;
 const nav=[['Visão geral',Gauge,'dashboard'],['Ordens de instalação',ClipboardList,'service-orders-installation'],['Mudanças de endereço',MapPin,'service-orders-address'],['Protocolos',ClipboardList,'protocols'],['Comunicação',Bell,'communication'],['Solicitações',FileText,'requests'],['Projetos',BriefcaseBusiness,'projects'],['Atividades',CheckCircle2,'activities'],['Qualidade e SLA',ShieldCheck,'quality'],['Capacidade',BarChart3,'capacity'],['Relatórios',BarChart3,'reports']];
 const admin=[['Configurações',Settings,'settings']];
 async function api(path,o={}){const r=await fetch(`/api${path}`,{credentials:'include',headers:{'Content-Type':'application/json',...(o.headers||{})},...o});const b=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok)throw Error(b?.error||`HTTP_${r.status}`);return b;}
