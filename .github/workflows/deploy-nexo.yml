@@ -19,5 +19,38 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: tar --exclude=node_modules --exclude=.git -czf nexo-release.tar.gz .
-      - run: echo 'Publishing requires the approved NEXO deployment connector and protected environment secret.'
+      - run: tar --exclude=node_modules --exclude=.git -czf /tmp/nexo-release.tar.gz .
+      - name: Configure SSH
+        shell: bash
+        env:
+          NEXO_SSH_KEY: ${{ secrets.NEXO_SSH_KEY }}
+          NEXO_SSH_HOST: ${{ secrets.NEXO_SSH_HOST }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$NEXO_SSH_KEY" > ~/.ssh/nexo_deploy
+          chmod 600 ~/.ssh/nexo_deploy
+          ssh-keyscan -H "$NEXO_SSH_HOST" >> ~/.ssh/known_hosts
+      - name: Publish isolated NEXO release
+        shell: bash
+        env:
+          NEXO_SSH_HOST: ${{ secrets.NEXO_SSH_HOST }}
+          NEXO_SSH_USER: ${{ secrets.NEXO_SSH_USER }}
+          RELEASE_SHA: ${{ inputs.ref }}
+        run: |
+          scp -i ~/.ssh/nexo_deploy /tmp/nexo-release.tar.gz "$NEXO_SSH_USER@$NEXO_SSH_HOST:/tmp/nexo-release-$RELEASE_SHA.tar.gz"
+          ssh -i ~/.ssh/nexo_deploy "$NEXO_SSH_USER@$NEXO_SSH_HOST" bash -s -- "$RELEASE_SHA" <<'REMOTE'
+          set -euo pipefail
+          sha="$1"
+          release="/opt/nexo/releases/$sha"
+          install -d "$release"
+          tar -xzf "/tmp/nexo-release-$sha.tar.gz" -C "$release"
+          chown -R nexo:nexo "$release"
+          chmod -R a+rX "$release"
+          ln -sfn "$release" /opt/nexo/current
+          systemctl restart nexo-api.service
+          systemctl restart nexo-worker.service
+          sleep 2
+          systemctl is-active --quiet nexo-api.service
+          systemctl is-active --quiet nexo-worker.service
+          curl -fsS http://127.0.0.1:18520/api/health
+          REMOTE
