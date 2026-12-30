@@ -16,3 +16,6 @@
 .evidence-item{background:#f5f9fb;border:1px solid #e1eaf0;border-radius:8px;padding:12px;margin-top:10px}
 .evidence-item strong,.evidence-item small{display:block}.evidence-item strong{font-size:12px;color:var(--nexo-navy)}.evidence-item small{font-size:11px;color:#778a9d;margin-top:4px}.evidence-item p{font-size:12px;line-height:1.5;color:#536a81;margin:10px 0 0;white-space:pre-wrap}
 @media(max-width:650px){.toolbar-search{grid-template-columns:1fr}.toolbar-search .primary{justify-content:center}}
+/* Visualização dos motivos de fechamento */
+.reason-row .reason-track span{background:linear-gradient(90deg,#f1a33b,#ee6b57)}
+.reason-row:last-child{border-bottom:0}
