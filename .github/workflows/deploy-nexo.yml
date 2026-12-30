@@ -46,6 +46,7 @@ jobs:
           tar -xzf "/tmp/nexo-release-$sha.tar.gz" -C "$release"
           cd "$release"
           npm ci --omit=dev --ignore-scripts >/tmp/nexo-npm-$sha.log 2>&1
+          chmod -R a+rX "$release"
           sudo -u postgres env DATABASE_URL="$(grep '^DATABASE_URL=' /opt/nexo/shared/nexo.env | cut -d= -f2-)" npm run migrate >/tmp/nexo-migrate-$sha.log 2>&1
           chown -R nexo:nexo "$release"
           chmod -R a+rX "$release"
