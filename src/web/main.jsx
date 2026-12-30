@@ -1,54 +1,3130 @@
-import React,{useEffect,useState}from'react';
-import{createRoot}from'react-dom/client';
-import{Activity,BarChart3,Bell,Boxes,BriefcaseBusiness,CheckCircle2,ChevronRight,ClipboardList,FileText,Gauge,Eye,EyeOff,LogOut,Menu,Network,Plus,RefreshCw,Settings,ShieldCheck,Users,MapPin,Map,UserPlus,Pencil,Save,X,Search}from'lucide-react';
-import'./tokens.css';import'./styles.css';
-import{AdminRegionalsPageV2,AdminCitiesPage,AdminAccountManager,AdminRolesPage,AdminSettingsHub}from'./adminPages.jsx';
-SettingsPage=AdminSettingsHub;
-RegionalsPage=AdminRegionalsPageV2;CitiesPage=AdminCitiesPage;AccountManager=AdminAccountManager;
-const nav=[['Visão geral',Gauge,'dashboard'],['Ordens de instalação',ClipboardList,'service-orders-installation'],['Mudanças de endereço',MapPin,'service-orders-address'],['Protocolos',ClipboardList,'protocols'],['Comunicação',Bell,'communication'],['Solicitações',FileText,'requests'],['Projetos',BriefcaseBusiness,'projects'],['Atividades',CheckCircle2,'activities'],['Qualidade e SLA',ShieldCheck,'quality'],['Capacidade',BarChart3,'capacity'],['Relatórios',BarChart3,'reports']];
-const admin=[['Configurações',Settings,'settings']];
-async function api(path,o={}){const r=await fetch(`/api${path}`,{credentials:'include',headers:{'Content-Type':'application/json',...(o.headers||{})},...o});const b=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok)throw Error(b?.error||`HTTP_${r.status}`);return b;}
-function PasswordInput({value,onChange,label='Senha',autoComplete='new-password'}){const[show,setShow]=useState(false);return <label>{label}<div className="password-field"><input type={show?'text':'password'} value={value} onChange={e=>onChange(e.target.value)} autoComplete={autoComplete} required/><button type="button" className="password-toggle" aria-label={show?'Ocultar senha':'Mostrar senha'} onClick={()=>setShow(!show)}>{show?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></label>}
-function Login({done}){const[mode,setMode]=useState('password'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState(''),[newPassword,setNewPassword]=useState(''),[challenge,setChallenge]=useState(''),[qr,setQr]=useState(null),[secret,setSecret]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');useEffect(()=>{document.title=mode==='password'?'NEXO | Login':'NEXO | Autenticação';},[mode]);async function submit(e){e.preventDefault();setBusy(true);setError('');try{if(mode==='password'){const r=await api('/auth/login',{method:'POST',body:JSON.stringify({email,password})});setChallenge(r.challenge);if(r.next==='enroll'){const q=await api(`/auth/mfa/enroll/${r.challenge}`);setQr(q.qrDataUrl);setSecret(q.secret);setMode('enroll');}else setMode('verify');}else if(mode==='enroll'){await api('/auth/mfa/enroll',{method:'POST',body:JSON.stringify({challenge,code})});done();}else if(mode==='verify'){await api('/auth/mfa/verify',{method:'POST',body:JSON.stringify({challenge,code})});done();}else if(mode==='recovery-start'){const r=await api('/auth/password/recovery/start',{method:'POST',body:JSON.stringify({email})});if(!r.challenge)throw Error('RECOVERY_NOT_AVAILABLE');setChallenge(r.challenge);setMode('recovery-complete');}else{await api('/auth/password/recovery/complete',{method:'POST',body:JSON.stringify({challenge,code,password:newPassword})});setMode('password');setPassword('');setCode('');}}catch(x){setError(x.message==='INVALID_MFA_CODE'?'Código inválido ou expirado.':x.message==='RECOVERY_NOT_AVAILABLE'?'Não foi possível iniciar a recuperação.':x.message.includes('429')?'Muitas tentativas. Aguarde alguns minutos e tente novamente.':'Não foi possível concluir esta etapa.');}finally{setBusy(false);}}const title=mode==='enroll'?'Cadastre seu Authenticator':mode==='verify'?'Confirme seu Authenticator':mode==='recovery-start'?'Recuperar senha':mode==='recovery-complete'?'Defina uma nova senha':'Entrar no NEXO';return <main className="auth-shell"><section className="auth-art"><img src="/nexo-logo.png" alt="NEXO"/><div><span>Gestão de implantação</span><h1>Da demanda<br/>à conexão.</h1><p>Organize protocolos, equipes e decisões em um único fluxo operacional.</p></div></section><section className="auth-panel"><div className="auth-card"><img className="auth-mark" src="/nexo-logo.png" alt="NEXO"/><p className="eyebrow">ACESSO SEGURO</p><h2>{title}</h2>{mode==='enroll'&&<p className="muted">Abra o Google Authenticator, leia o QR Code e informe o código gerado.</p>}{mode==='verify'&&<p className="muted">Informe o código de 6 dígitos do seu Authenticator.</p>}{mode==='password'&&<p className="muted">Use suas credenciais corporativas para continuar.</p>}<form onSubmit={submit}>{mode==='password'&&<><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required/></label><PasswordInput label="Senha" value={password} onChange={setPassword} autoComplete="current-password"/></>}{(mode==='enroll'||mode==='verify'||mode==='recovery-complete')&&<label>Código do Authenticator<input inputMode="numeric" maxLength="6" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} required/></label>}{mode==='enroll'&&qr&&<div className="mfa-qr"><img src={qr} alt="QR Code para cadastrar o Authenticator"/><code>{secret}</code></div>}{mode==='recovery-start'&&<label>E-mail<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/></label>}{mode==='recovery-complete'&&<PasswordInput label="Nova senha" value={newPassword} onChange={setNewPassword}/>} {error&&<div className="alert danger">{error}</div>}<button className="primary wide" disabled={busy}>{busy?'Processando...':mode==='password'?'Continuar':mode==='enroll'?'Ativar Authenticator':mode==='verify'?'Validar código':mode==='recovery-start'?'Enviar':'Alterar senha'}<ChevronRight size={18}/></button></form>{mode==='password'&&<button className="link-button" onClick={()=>{setMode('recovery-start');setError('');}}>Esqueci minha senha</button>}{mode!=='password'&&<button className="link-button" onClick={()=>{setMode('password');setError('');}}>Voltar ao login</button>}<p className="security-note"><ShieldCheck size={16}/> MFA obrigatório e sessão protegida</p></div></section></main>}
-function Empty({title,description,action,onAction=()=>{}}){return <div className="empty"><div className="empty-icon"><Boxes size={22}/></div><h3>{title}</h3><p>{description}</p>{action&&<button className="secondary" onClick={onAction}><Plus size={16}/>{action}</button>}</div>}
-function Header({title,subtitle,action}){return <div className="page-header"><div><span className="eyebrow">NEXO · GESTÃO DE IMPLANTAÇÃO</span><h1>{title}</h1><p>{subtitle}</p></div>{action}</div>}
-function Modal({title,onClose,children}){return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="modal-card"><div className="modal-head"><h3>{title}</h3><button className="icon-button" onClick={onClose}><X size={17}/></button></div>{children}</div></div>}
-function Metric({label,value,tone}){return <div className={`metric ${tone}`}><span>{label}</span><strong>{value}</strong><small>Atualização vinculada ao banco NEXO</small></div>}
-function DashboardLegacy(){const[data,setData]=useState(null),[error,setError]=useState('');const load=()=>api('/operations/summary?from=2024-01-01').then(r=>setData(r.data)).catch(e=>setError(e.message));useEffect(()=>{document.title='NEXO | Visão geral';load();},[]);const totals=data?.totals||{},regions=data?.byRegional||[],cities=data?.byCity||[],reasons=data?.byCloseReason||[];const max=Math.max(1,...regions.map(x=>Number(x.total||0)));return <><Header title="Visão geral" subtitle="Ordens do HubSoft desde 2024, separadas por situação e motivo de fechamento." action={<button className="secondary" onClick={load}><RefreshCw size={16}/>Atualizar</button>}/><div className="hero-strip"><div><span className="eyebrow">HUBSOFT · HISTÓRICO DESDE 2024</span><h2>Instalações e mudanças de endereço.</h2><p>Ordens abertas permanecem em tratativa; ordens encerradas são separadas pelo tipo de fechamento.</p></div><div className="hero-stat"><Activity size={20}/><strong>{totals.completed_count??'—'}</strong><span>O.S. fechadas no período</span></div></div><div className="metric-grid"><Metric label="O.S. carregadas" value={totals.total_count??'—'} tone="navy"/><Metric label="O.S. fechadas" value={totals.completed_count??'—'} tone="teal"/><Metric label="Alertas de fechamento" value={totals.alerts_count??'—'} tone="blue"/><Metric label="O.S. abertas" value={totals.open_count??'—'} tone="orange"/></div>{error&&<div className="alert warning">Não foi possível ler os indicadores. Verifique a sincronização HubSoft.</div>}<section className="section-grid"><div className="panel"><div className="panel-head"><div><span className="eyebrow">DISTRIBUIÇÃO</span><h3>O.S. por regional</h3></div><span className="muted">Atualização automática a cada 30 min</span></div>{regions.length?regions.map(r=><div className="chart-row" key={r.regional}><div><strong>{r.regional}</strong><small>{r.completed} fechadas · {r.alerts} alertas</small></div><div className="chart-track"><span style={{width:`${Math.max(4,Math.round(Number(r.total||0)/max*100))}%`}}/></div><b>{r.total}</b></div>):<Empty title="Sem dados de regional" description="A associação cidade-regional será aplicada na sincronização."/>}</div><div className="panel"><div className="panel-head"><div><span className="eyebrow">FECHAMENTOS</span><h3>Tipos de fechamento</h3></div><span className="muted">Somente O.S. fechadas</span></div>{reasons.length?reasons.map(r=><div className="chart-row" key={r.close_reason}><div><strong>{r.close_reason}</strong><small>{r.installation} instalações · {r.address_change} mudanças</small></div><b>{r.total}</b></div>):<Empty title="Nenhum fechamento registrado" description="Os motivos aparecem após a leitura das O.S. encerradas."/>}</div></section><section className="panel"><div className="panel-head"><div><span className="eyebrow">RANKING</span><h3>Principais cidades</h3></div></div><div className="city-grid">{cities.slice(0,10).map((c,i)=><div className="city-card" key={`${c.city}-${c.regional}`}><span>{String(i+1).padStart(2,'0')}</span><div><strong>{c.city}</strong><small>{c.regional}</small></div><b>{c.total}</b></div>)}{!cities.length&&<Empty title="Nenhuma cidade carregada" description="As cidades aparecem automaticamente a partir do HubSoft."/>}</div></section></>}
-function RegionalsPage(){const[data,setData]=useState([]),[open,setOpen]=useState(false),[form,setForm]=useState({name:''});const load=()=>api('/regionals').then(r=>setData(r.data));useEffect(()=>{document.title='NEXO | Regionais';load();},[]);async function save(e){e.preventDefault();await api('/regionals',{method:'POST',body:JSON.stringify(form)});setOpen(false);setForm({name:''});load();}return <><Header title="Regionais" subtitle="Organize a cobertura operacional por regional." action={<button className="primary" onClick={()=>setOpen(true)}><Plus size={17}/>Nova regional</button>}/><div className="panel table-panel"><div className="table-head"><strong>{data.length} regionais cadastradas</strong><span>Escopo operacional do NEXO</span></div>{data.map(r=><div className="table-row" key={r.id}><div><strong>{r.name}</strong><small>{r.city_count} cidades · {r.responsible_count||0} responsáveis</small></div><span className={r.active?'status-pill success':'status-pill'}>{r.active?'Ativa':'Inativa'}</span><button className="icon-button"><Pencil size={16}/></button></div>)}{!data.length&&<Empty title="Nenhuma regional cadastrada" description="Cadastre a primeira regional para organizar cidades e escopos."/>}</div>{open&&<Modal title="Nova regional" onClose={()=>setOpen(false)}><form className="modal-form" onSubmit={save}><label>Nome<input autoFocus value={form.name} onChange={e=>setForm({name:e.target.value})} required/></label><button className="primary"><Save size={16}/>Salvar regional</button></form></Modal>}</>}
-function CitiesPage(){const[data,setData]=useState([]),[regionals,setRegionals]=useState([]),[open,setOpen]=useState(false),[form,setForm]=useState({name:'',state_code:'',regional_id:''});const load=()=>Promise.all([api('/cities'),api('/regionals')]).then(([c,r])=>{setData(c.data);setRegionals(r.data);});useEffect(()=>{document.title='NEXO | Cidades';load();},[]);async function save(e){e.preventDefault();await api('/cities',{method:'POST',body:JSON.stringify(form)});setOpen(false);setForm({name:'',state_code:'',regional_id:''});load();}return <><Header title="Cidades" subtitle="Vincule cada cidade à regional responsável." action={<button className="primary" onClick={()=>setOpen(true)}><Plus size={17}/>Nova cidade</button>}/><div className="panel table-panel"><div className="table-head"><strong>{data.length} cidades cadastradas</strong><span>Escopo automático para O.S.</span></div>{data.map(c=><div className="table-row" key={c.id}><div><strong>{c.name}{c.state_code&&` / ${c.state_code}`}</strong><small>{c.regional||'Sem regional vinculada'}</small></div><span className={c.active?'status-pill success':'status-pill'}>{c.active?'Ativa':'Inativa'}</span><button className="icon-button"><Pencil size={16}/></button></div>)}{!data.length&&<Empty title="Nenhuma cidade cadastrada" description="Cadastre cidades e associe-as às regionais para iniciar a distribuição."/>}</div>{open&&<Modal title="Nova cidade" onClose={()=>setOpen(false)}><form className="modal-form" onSubmit={save}><label>Nome da cidade<input autoFocus value={form.name} onChange={e=>setForm({...form,name:e.target.value})} required/></label><label>UF<input maxLength="2" placeholder="MG" value={form.state_code} onChange={e=>setForm({...form,state_code:e.target.value.toUpperCase()})}/></label><label>Regional<select value={form.regional_id} onChange={e=>setForm({...form,regional_id:e.target.value})}><option value="">Sem regional</option>{regionals.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><button className="primary"><Save size={16}/>Salvar cidade</button></form></Modal>}</>}
-function ServiceOrdersPage({operation}){const[data,setData]=useState([]),[page,setPage]=useState(1),[pages,setPages]=useState(1),[total,setTotal]=useState(0),[loading,setLoading]=useState(true),[selected,setSelected]=useState(null),[q,setQ]=useState(''),[status,setStatus]=useState('');const load=()=>{setLoading(true);const params=new URLSearchParams({operation,page:String(page),limit:'25'});if(q.trim())params.set('q',q.trim());if(status)params.set('status',status);api(`/service-orders?${params}`).then(r=>{setData(r.data);setPages(r.pages);setTotal(r.total);}).finally(()=>setLoading(false));};useEffect(()=>{document.title=`NEXO | ${operation==='installation'?'Ordens de instalação':'Mudanças de endereço'}`;load();},[operation,page,status]);function search(e){e.preventDefault();if(page!==1)setPage(1);else load();}const closed=data.filter(x=>x.status==='done'||x.status==='completed').length;return <><Header title={operation==='installation'?'Ordens de instalação':'Mudanças de endereço'} subtitle="Consulte O.S. abertas, pendentes, aguardando agendamento e finalizadas." action={<button className="secondary" onClick={load}><RefreshCw size={16}/>Atualizar</button>}/><form className="toolbar-search" onSubmit={search}><input placeholder="Buscar por número da O.S., código ou cliente" value={q} onChange={e=>setQ(e.target.value)}/><select value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}><option value="">Todas as situações</option><option value="open">Abertas</option><option value="done">Finalizadas</option></select><button className="primary">Buscar</button></form><div className="metric-grid"><Metric label="Total no histórico" value={total} tone="teal"/><Metric label="Abertas" value={status==='open'?total:data.filter(x=>x.status==='open').length} tone="blue"/><Metric label="Finalizadas" value={status==='done'?total:closed} tone="navy"/></div><div className="panel table-panel"><div className="table-head"><strong>Ordens de serviço</strong><span>{loading?'Lendo dados...':`Página ${page} de ${pages}`}</span></div>{data.map(o=><button className="table-row table-row-button" key={o.id} onClick={()=>api(`/service-orders/${o.id}`).then(r=>setSelected(r.data))}><div><strong>O.S. #{o.external_id} · {o.customer_name||'Cliente não informado'}</strong><small>Cliente {o.client_code||'não informado'} · {o.city||'Cidade não identificada'} · {o.regional||'Sem regional'}</small></div><div><span className={o.status==='done'||o.status==='completed'?'status-pill success':'status-pill'}>{o.status_label||'Pendente'}</span><small>{o.status==='done'||o.status==='completed'?(o.close_reason||'Motivo não informado'):'Em aberto'}</small></div></button>)}{!loading&&!data.length&&<Empty title="Nenhuma ordem encontrada" description="Ajuste os filtros ou aguarde a sincronização do HubSoft."/>}<div className="pagination"><button className="secondary" disabled={page<=1} onClick={()=>setPage(page-1)}>Anterior</button><span>Página {page} de {pages}</span><button className="secondary" disabled={page>=pages} onClick={()=>setPage(page+1)}>Próxima</button></div></div>{selected&&<Modal title={`O.S. ${selected.external_id}`} onClose={()=>setSelected(null)}><div className="detail-grid"><strong>Cliente</strong><span>{selected.client_code||'—'} · {selected.customer_name||'—'}</span><strong>Operação</strong><span>{selected.operation==='installation'?'Instalação':'Mudança de endereço'}</span><strong>Situação</strong><span>{selected.status_label||'Pendente'}</span><strong>Motivo de fechamento</strong><span>{selected.close_reason||'Não finalizada'}</span><strong>Cidade</strong><span>{selected.city||'Não identificada'}</span><strong>Regional</strong><span>{selected.regional||'Não vinculada'}</span><strong>Responsável</strong><span>{selected.responsible_name||'Não informado'}</span><strong>Cadastro</strong><span>{selected.source_created_at?new Date(selected.source_created_at).toLocaleString('pt-BR'):'—'}</span><strong>Encerramento</strong><span>{selected.source_closed_at?new Date(selected.source_closed_at).toLocaleString('pt-BR'):'—'}</span></div><div className="evidence-section"><h4>Auditoria do Retiradas</h4>{selected.evidence?.length?selected.evidence.map((item,index)=><div className="evidence-item" key={`${item.number}-${index}`}><strong>{item.failed?'Auditoria com falha':'Evidência registrada'}</strong><small>{item.closed?new Date(item.closed).toLocaleString('pt-BR'):'Data não informada'} · {Number(item.evidence?.photos||0)} foto(s) · {Number(item.evidence?.attachments||0)} anexo(s)</small><p>{item.evidence?.text||'Sem relato textual.'}</p></div>):<p className="muted">Nenhuma evidência de auditoria encontrada para esta O.S.</p>}</div></Modal>}</>}
-function LegacyIntegrationsPage(){return null}
-function UsersPage(){const[data,setData]=useState([]),[open,setOpen]=useState(false),[form,setForm]=useState({email:'',display_name:'',password:'',is_super_admin:false});const load=()=>api('/admin/users').then(r=>setData(r.data));useEffect(()=>{document.title='NEXO | Usuários';load();},[]);async function save(e){e.preventDefault();await api('/admin/users',{method:'POST',body:JSON.stringify(form)});setOpen(false);setForm({email:'',display_name:'',password:'',is_super_admin:false});load();}return <><Header title="Usuários e acesso" subtitle="Crie e mantenha as contas do ambiente dentro de Configurações." action={<button className="primary" onClick={()=>setOpen(true)}><UserPlus size={17}/>Nova conta</button>}/><div className="panel table-panel">{data.map(u=><div className="table-row" key={u.id}><div><strong>{u.display_name}</strong><small>{u.email}</small></div><span className={u.active?'status-pill success':'status-pill'}>{u.active?'Ativo':'Inativo'}</span><span className="status-pill">{u.totp_enrolled_at?'MFA ativo':'MFA pendente'}</span></div>)}</div>{open&&<Modal title="Criar conta" onClose={()=>setOpen(false)}><form className="modal-form" onSubmit={save}><label>Nome<input autoFocus value={form.display_name} onChange={e=>setForm({...form,display_name:e.target.value})} required/></label><label>E-mail<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} required/></label><PasswordInput label="Senha inicial" value={form.password} onChange={v=>setForm({...form,password:v})}/><label className="check-row"><input type="checkbox" checked={form.is_super_admin} onChange={e=>setForm({...form,is_super_admin:e.target.checked})}/> Administrador geral</label><button className="primary"><Save size={16}/>Criar conta</button></form></Modal>}</>}
-function SettingsPage(){const[settings,setSettings]=useState({enabled:false,allowed_domain:''}),[saved,setSaved]=useState(false);useEffect(()=>{document.title='NEXO | Configurações';api('/admin/security-settings').then(r=>setSettings(r.googleLogin)).catch(()=>{});},[]);async function save(){await api('/admin/security-settings',{method:'PUT',body:JSON.stringify(settings)});setSaved(true);setTimeout(()=>setSaved(false),2500);}return <><Header title="Configurações" subtitle="Contas, autenticação e integrações do ambiente NEXO."/><div className="settings-grid"><section className="panel settings-card"><div><span className="eyebrow">AUTENTICAÇÃO</span><h3>Login com Google</h3><p>Permite o login federado somente para o domínio corporativo informado.</p></div><label className="switch-row"><input type="checkbox" checked={settings.enabled} onChange={e=>setSettings({...settings,enabled:e.target.checked})}/><span>Autorizar login pelo Google</span></label><label>Domínio permitido<input placeholder="empresa.com.br" value={settings.allowed_domain} onChange={e=>setSettings({...settings,allowed_domain:e.target.value})}/></label>{saved&&<div className="alert success">Configuração salva.</div>}<button className="primary" onClick={save}>Salvar configuração</button></section><section className="panel settings-card"><span className="eyebrow">GESTÃO</span><h3>Contas e permissões</h3><p>Crie, edite e desative contas pelo módulo Usuários e acesso. O Authenticator é obrigatório no primeiro login.</p><button className="secondary" onClick={()=>window.dispatchEvent(new CustomEvent('nexo:navigate',{detail:'users'}))}><Users size={16}/>Gerenciar contas</button></section></div></>}
-function ProtocolsPage(){
-  const [data,setData]=useState([]),[page,setPage]=useState(1),[pages,setPages]=useState(1),[total,setTotal]=useState(0),[q,setQ]=useState(''),[status,setStatus]=useState(''),[priority,setPriority]=useState(''),[selected,setSelected]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[comment,setComment]=useState('');
-  const load=()=>{setLoading(true);const p=new URLSearchParams({page:String(page),limit:'25'});if(q.trim())p.set('q',q.trim());if(status)p.set('status',status);if(priority)p.set('priority',priority);api(`/protocols?${p}`).then(r=>{setData(r.data);setPages(r.pages);setTotal(r.total);}).catch(e=>setError(e.message)).finally(()=>setLoading(false));};
-  useEffect(()=>{document.title='NEXO | Protocolos';load();},[page,status,priority]);
-  async function open(id){setError('');try{const r=await api(`/protocols/${id}`);setSelected(r.data);}catch(e){setError(e.message)}}
-  async function changeStatus(next){if(!selected)return;try{await api(`/protocols/${selected.id}/status`,{method:'PATCH',body:JSON.stringify({status:next})});await open(selected.id);load();}catch(e){setError(e.message)}}
-  async function addComment(e){e.preventDefault();if(!selected||!comment.trim())return;try{await api(`/protocols/${selected.id}/comments`,{method:'POST',body:JSON.stringify({body:comment})});setComment('');await open(selected.id);}catch(e){setError(e.message)}}
-  function search(e){e.preventDefault();if(page!==1)setPage(1);else load();}
-  return <><Header title="Protocolos" subtitle="Fila única de tratativas, com origem na O.S., histórico e responsabilidade operacional." action={<button className="secondary" onClick={load}><RefreshCw size={16}/>Atualizar</button>}/>
-    <form className="toolbar-search" onSubmit={search}><input placeholder="Buscar protocolo, O.S., cliente ou código" value={q} onChange={e=>setQ(e.target.value)}/><select value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}><option value="">Todos os status</option><option value="new">Novo</option><option value="triage">Triagem</option><option value="analysis">Em análise</option><option value="awaiting_regional">Aguardando regional</option><option value="in_progress">Em andamento</option><option value="homologation">Homologação</option><option value="done">Concluído</option><option value="cancelled">Cancelado</option></select><select value={priority} onChange={e=>{setPriority(e.target.value);setPage(1)}}><option value="">Todas as prioridades</option><option value="urgent">Urgente</option><option value="high">Alta</option><option value="normal">Normal</option><option value="low">Baixa</option></select><button className="primary">Buscar</button></form>
-    {error&&<div className="alert danger">Não foi possível concluir: {error}</div>}<div className="metric-grid"><Metric label="Protocolos na fila" value={total} tone="navy"/><Metric label="Página atual" value={`${page}/${pages}`} tone="teal"/><Metric label="Atualização" value={loading?'Lendo...':'Pronta'} tone="blue"/></div>
-    <div className="panel table-panel"><div className="table-head"><strong>Fila de tratativas</strong><span>{loading?'Consultando...':`${total} registros`}</span></div>{data.map(p=><button className="table-row table-row-button" key={p.id} onClick={()=>open(p.id)}><div><strong>{p.protocol_number} · {p.title}</strong><small>{p.service_order_number?`O.S. ${p.service_order_number} · `:''}{p.client_code||'Cliente não informado'} · {p.customer_name||'Sem nome'} · {p.city||'Cidade não identificada'}</small></div><div><span className={`status-pill ${p.status==='done'?'success':''}`}>{p.status}</span><small>{p.priority} · {p.regional||'Sem regional'}</small></div></button>)}{!loading&&!data.length&&<Empty title="Nenhum protocolo encontrado" description="Ajuste a busca ou aguarde a sincronização das O.S. elegíveis."/>}<div className="pagination"><button className="secondary" disabled={page<=1} onClick={()=>setPage(page-1)}>Anterior</button><span>Página {page} de {pages}</span><button className="secondary" disabled={page>=pages} onClick={()=>setPage(page+1)}>Próxima</button></div></div>
-    {selected&&<Modal title={`${selected.protocol_number} · ${selected.title}`} onClose={()=>setSelected(null)}><div className="detail-grid"><strong>O.S. de origem</strong><span>{selected.service_order_number||'Protocolo manual'}</span><strong>Cliente</strong><span>{selected.client_code||'—'} · {selected.customer_name||'—'}</span><strong>Local</strong><span>{selected.city||'Não identificada'} · {selected.regional||'Sem regional'}</span><strong>Motivo original</strong><span>{selected.source_close_reason||selected.service_order_close_reason||'Não informado'}</span><strong>Responsável</strong><span>{selected.assigned_name||'Não atribuído'}</span><strong>Criado em</strong><span>{selected.created_at?new Date(selected.created_at).toLocaleString('pt-BR'):'—'}</span></div><div className="modal-form"><label>Status<select value={selected.status} onChange={e=>changeStatus(e.target.value)}><option value="new">Novo</option><option value="triage">Triagem</option><option value="analysis">Em análise</option><option value="awaiting_regional">Aguardando regional</option><option value="awaiting_evidence">Aguardando evidência</option><option value="awaiting_documentation">Aguardando documentação</option><option value="in_progress">Em andamento</option><option value="homologation">Homologação</option><option value="ready_for_reschedule">Pronto para reagendar</option><option value="installed_confirmed">Instalação confirmada</option><option value="unfeasible">Inviável</option><option value="redirected">Redirecionado</option><option value="blocked">Bloqueado</option><option value="done">Concluído</option><option value="cancelled">Cancelado</option></select></label></div><div className="evidence-section"><h4>Comentários e histórico</h4><form className="modal-form" onSubmit={addComment}><textarea placeholder="Registrar atualização da tratativa" value={comment} onChange={e=>setComment(e.target.value)} rows="3"/><button className="primary" disabled={!comment.trim()}><Save size={16}/>Adicionar comentário</button></form>{selected.comments?.map(c=><div className="evidence-item" key={c.id}><strong>{c.author_name||'Usuário'}</strong><small>{new Date(c.created_at).toLocaleString('pt-BR')}</small><p>{c.body}</p></div>)}{selected.events?.map(ev=><div className="history-line" key={ev.id}><strong>{ev.event_type}</strong><span>{ev.actor_name||'Sistema'} · {new Date(ev.created_at).toLocaleString('pt-BR')}</span></div>)}</div></Modal>}</>}
-function App(){const[user,setUser]=useState(undefined),[current,setCurrent]=useState('dashboard'),[collapsed,setCollapsed]=useState(false),[globalSearch,setGlobalSearch]=useState('');useEffect(()=>{api('/auth/me').then(r=>setUser(r.user)).catch(()=>setUser(null));const go=e=>setCurrent(e.detail);window.addEventListener('nexo:navigate',go);return()=>window.removeEventListener('nexo:navigate',go);},[]);if(user===undefined)return <div className="loading-screen"><RefreshCw className="spin"/>Carregando NEXO...</div>;if(!user)return <Login done={()=>api('/auth/me').then(r=>setUser(r.user))}/>;const item=[...nav,...admin].find(x=>x[2]===current)||nav[0];let content=current==='dashboard'?<PreviewDashboard/>:current==='settings'?<SettingsPage/>:current==='regionals'?<RegionalsPage/>:current==='cities'?<CitiesPage/>:current==='integrations'?<IntegrationsPage/>:current==='users'?<UsersPage/>:current==='protocols'?<ProtocolsPage/>:current==='service-orders-installation'?<PreviewServiceOrdersPage operation="installation"/>:current==='service-orders-address'?<PreviewServiceOrdersPage operation="address_change"/>:<><Header title={item[0]} subtitle="Organize esta etapa com segurança e rastreabilidade."/><div className="panel module-panel"><Empty title={`Nenhum dado em ${item[0].toLowerCase()}`} description="Este módulo está pronto para receber dados reais do NEXO, sem dados demonstrativos."/></div></>;return <div className={`app-shell ${collapsed?'collapsed':''}`}><aside className="sidebar"><div className="brand"><img src="/nexo-logo.png" alt="NEXO"/><span>Gestão de implantação</span></div><div className="workspace"><div className="ws-icon">N</div><div><b>NEXO</b><small>Operação de rede</small></div><span className="right">⌄</span></div><nav><span className="nav-label">OPERAÇÃO</span>{nav.slice(0,6).map(([l,I,id])=><button className={current===id?'active':''} key={id} onClick={()=>setCurrent(id)}><I size={17}/><span>{l}</span></button>)}<span className="nav-label">IMPLANTAÇÃO</span>{nav.slice(6).map(([l,I,id])=><button className={current===id?'active':''} key={id} onClick={()=>setCurrent(id)}><I size={17}/><span>{l}</span></button>)}<span className="nav-label">ADMINISTRAÇÃO</span>{admin.map(([l,I,id])=><button className={current===id?'active':''} key={id} onClick={()=>setCurrent(id)}><I size={17}/><span>{l}</span></button>)}</nav><div className="sidebar-bottom"><span className="dot"/><div><b>HubSoft conectado</b><small>Leitura em modo somente leitura</small></div></div></aside><main className="content"><header className="topbar"><button className="icon-button menu-toggle" onClick={()=>setCollapsed(!collapsed)} aria-label={collapsed?'Abrir menu':'Fechar menu'}>{collapsed?<Menu size={19}/>:<X size={19}/>}</button><div className="crumb">NEXO <span>/</span> <b>{item[0]}</b></div><div className="top-actions"><div className="global-search"><Search size={16}/><input aria-label="Buscar no sistema" placeholder="Buscar no sistema..." value={globalSearch} onChange={e=>setGlobalSearch(e.target.value)}/><kbd>Ctrl K</kbd></div><button className="icon-button notification-button" aria-label="Notificações"><Bell size={18}/><i/></button><span className="topbar-divider"/><div className="topbar-user"><div className="avatar">{user.display_name?.slice(0,2)||'NX'}</div><div><strong>{user.display_name}</strong><small>{user.email}</small></div></div><button className="icon-button" aria-label="Sair" onClick={async()=>{await api('/auth/logout',{method:'POST'});setUser(null);}}><LogOut size={17}/></button></div></header><div className="content-inner">{content}</div></main></div>}
-createRoot(document.getElementById('root')).render(<App/>);if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-function AccountManager(){const[data,setData]=useState([]),[form,setForm]=useState(null),[editing,setEditing]=useState(false);const blank={email:'',display_name:'',password:'',is_super_admin:false,active:true};const load=()=>api('/admin/users').then(r=>setData(r.data));useEffect(()=>{load();},[]);async function save(e){e.preventDefault();if(editing)await api(`/admin/users/${form.id}`,{method:'PUT',body:JSON.stringify(form)});else await api('/admin/users',{method:'POST',body:JSON.stringify(form)});setForm(null);load();}return <section className="panel settings-card account-manager"><div className="table-head"><div><span className="eyebrow">CONTAS E PERMISSÕES</span><h3>Usuários do ambiente</h3></div><button className="secondary" onClick={()=>{setForm(blank);setEditing(false)}}><UserPlus size={15}/>Nova conta</button></div><p>Crie, edite, desative e acompanhe o MFA das contas autorizadas.</p>{data.map(u=><div className="table-row" key={u.id}><div><strong>{u.display_name}</strong><small>{u.email}</small></div><span className={u.active?'status-pill success':'status-pill'}>{u.active?'Ativo':'Inativo'}</span><span className="status-pill">{u.totp_enrolled_at?'MFA ativo':'MFA pendente'}</span><button className="icon-button" onClick={()=>{setForm({...u,password:''});setEditing(true)}}><Pencil size={15}/></button></div>)}{form&&<Modal title={editing?'Editar conta':'Criar conta'} onClose={()=>setForm(null)}><form className="modal-form" onSubmit={save}><label>Nome<input autoFocus value={form.display_name} onChange={e=>setForm({...form,display_name:e.target.value})} required/></label><label>E-mail<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} required/></label><PasswordInput label={editing?'Nova senha (opcional)':'Senha inicial'} value={form.password} onChange={v=>setForm({...form,password:v})}/><label className="check-row"><input type="checkbox" checked={Boolean(form.active)} onChange={e=>setForm({...form,active:e.target.checked})}/> Conta ativa</label>{!editing&&<label className="check-row"><input type="checkbox" checked={Boolean(form.is_super_admin)} onChange={e=>setForm({...form,is_super_admin:e.target.checked})}/> Administrador geral</label>}<button className="primary"><Save size={16}/>{editing?'Salvar alterações':'Criar conta'}</button></form></Modal>}</section>}
-function SettingsPageWithAccounts(){const[settings,setSettings]=useState({enabled:false,allowed_domain:''}),[saved,setSaved]=useState(false);useEffect(()=>{document.title='NEXO | Configurações';api('/admin/security-settings').then(r=>setSettings(r.googleLogin)).catch(()=>{});},[]);async function save(){await api('/admin/security-settings',{method:'PUT',body:JSON.stringify(settings)});setSaved(true);setTimeout(()=>setSaved(false),2500);}return <><Header title="Configurações" subtitle="Contas, autenticação e integrações do ambiente NEXO."/><div className="settings-grid"><section className="panel settings-card"><div><span className="eyebrow">AUTENTICAÇÃO</span><h3>Login com Google</h3><p>Permite o login federado somente para o domínio corporativo informado.</p></div><label className="switch-row"><input type="checkbox" checked={settings.enabled} onChange={e=>setSettings({...settings,enabled:e.target.checked})}/><span>Autorizar login pelo Google</span></label><label>Domínio permitido<input placeholder="empresa.com.br" value={settings.allowed_domain} onChange={e=>setSettings({...settings,allowed_domain:e.target.value})}/></label>{saved&&<div className="alert success">Configuração salva.</div>}<button className="primary" onClick={save}>Salvar configuração</button></section><AccountManager/></div></>}
-function PreviewDashboard(){const[data,setData]=useState(null),[error,setError]=useState('');const load=()=>api('/operations/summary?from=2024-01-01').then(r=>setData(r.data)).catch(e=>setError(e.message));useEffect(()=>{document.title='NEXO | Visão geral';load();},[]);const t=data?.totals||{},regions=data?.byRegional||[],cities=data?.byCity||[],reasons=data?.byCloseReason||[],closed=Number(t.completed_count||0),total=Number(t.total_count||0),other=Math.max(0,closed-Number(t.successful_count||0)),max=Math.max(1,...regions.map(x=>Number(x.total||0)));const pct=closed?Math.round((Number(t.successful_count||0)/closed)*100):0;return <>
-<div className="pagehead"><div><h1>Visão geral</h1><p>Gestão de implantação de redes</p></div><div className="actions"><button className="btn ghost" onClick={load}><RefreshCw size={15}/>Atualizar</button></div></div>
-<section className="banner"><div><div className="eyebrow">NEXO</div><h2>Da demanda à conexão.</h2><p>Uma visão integrada das ordens de instalação e mudanças de endereço.</p></div><div className="banner-meta"><div><small>Ordens finalizadas</small><b>{closed||'—'}</b></div></div></section>
-<div className="grid kpis"><PreviewMetric title="Ordens carregadas" value={total||'—'} desc="Histórico importado do HubSoft" icon={<ClipboardList/>} tone="blue"/><PreviewMetric title="Finalizadas" value={closed||'—'} desc={total?`${Math.round(closed/total*100)}% das ordens carregadas`:'Sem dados'} icon={<CheckCircle2/>} tone="green"/><PreviewMetric title="Em aberto" value={t.open_count??'—'} desc="Em acompanhamento" icon={<ClockIcon/>} tone="amber"/><PreviewMetric title="Alertas de fechamento" value={t.alerts_count??'—'} desc="Motivos para validação" icon={<ShieldCheck/>} tone="rose"/></div>
-{error&&<div className="notice warn">Não foi possível ler os indicadores. Verifique a conexão com o HubSoft.</div>}
-<div className="grid dashboard-row"><section className="card"><div className="card-head"><div><h2>Ordens por regional</h2><p>Distribuição do histórico sincronizado</p></div></div><div className="chart-body preview-bars">{regions.length?regions.map(r=><div className="bar-row" key={r.regional}><span>{r.regional||'Sem regional'}</span><div className="progress"><i style={{width:`${Math.max(3,Math.round(Number(r.total||0)/max*100))}%`}}/></div><b>{r.total}</b></div>):<Empty title="Sem dados de regional" description="Aguarde a sincronização do HubSoft."/>}</div></section><section className="card"><div className="card-head"><div><h2>Concluídas</h2><p>{closed||0} ordens finalizadas</p></div></div><div className="chart-body donut-wrap"><div className="donut" style={{'--donut-pct':`${pct}%`}}><div className="center"><b>{pct}%</b><small>Concluídas</small></div></div><div className="chart-legend"><div className="legend-row"><span><i style={{background:'#10998b'}}/>Concluídas</span><b>{Number(t.successful_count||0)}</b></div><div className="legend-row"><span><i style={{background:'#c98331'}}/>Outros fechamentos</span><b>{other}</b></div><div className="legend-row"><span>Total</span><b>{closed||0}</b></div></div></div></section></div>
-<div className="grid subgrid"><section className="card"><div className="card-head"><div><h2>Motivos de fechamento</h2><p>Ocorrências por motivo informado no HubSoft</p></div></div><div className="chart-body preview-bars">{reasons.length?reasons.slice(0,6).map(r=><div className="bar-row" key={r.close_reason}><span>{r.close_reason||'Não informado'}</span><div className="progress"><i style={{width:`${Math.max(3,Math.round(Number(r.total||0)/Math.max(1,...reasons.map(x=>Number(x.total||0)))*100))}%`,background:'#c98331'}}/></div><b>{r.total}</b></div>):<Empty title="Nenhum fechamento registrado" description="Os motivos aparecerão após a leitura das ordens finalizadas."/>}</div></section><section className="card"><div className="card-head"><div><h2>Principais cidades</h2><p>Volume de ordens por cidade</p></div></div><div className="chart-body preview-bars">{cities.slice(0,6).map(c=><div className="bar-row" key={`${c.city}-${c.regional}`}><span>{c.city||'Não identificada'}</span><div className="progress"><i style={{width:`${Math.max(3,Math.round(Number(c.total||0)/Math.max(1,...cities.map(x=>Number(x.total||0)))*100))}%`,background:'#3976b9'}}/></div><b>{c.total}</b></div>)}{!cities.length&&<Empty title="Nenhuma cidade carregada" description="As cidades serão vinculadas durante a sincronização."/>}</div></section></div>
-</>}
-function ClockIcon(){return <span className="preview-icon-clock">◷</span>}
-function PreviewMetric({title,value,desc,icon,tone}){return <div className={`card metric preview-metric ${tone}`}><div className="metric-top"><span>{title}</span><span className="metric-icon">{icon}</span></div><strong>{value}</strong><small>{desc}</small></div>}
-function PreviewServiceOrdersPage({operation}){const[data,setData]=useState([]),[page,setPage]=useState(1),[pages,setPages]=useState(1),[total,setTotal]=useState(0),[loading,setLoading]=useState(true),[selected,setSelected]=useState(null),[q,setQ]=useState(''),[status,setStatus]=useState('');const load=()=>{setLoading(true);const p=new URLSearchParams({operation,page:String(page),limit:'25'});if(q.trim())p.set('q',q.trim());if(status)p.set('status',status);api(`/service-orders?${p}`).then(r=>{setData(r.data||[]);setPages(r.pages||1);setTotal(r.total||0)}).catch(()=>setData([])).finally(()=>setLoading(false))};useEffect(()=>{document.title=`NEXO | ${operation==='installation'?'Ordens de instalação':'Mudanças de endereço'}`;load()},[operation,page,status]);const openCount=data.filter(x=>!['done','completed'].includes(x.status)).length,doneCount=data.filter(x=>['done','completed'].includes(x.status)).length;return <><div className="pagehead"><div><h1>{operation==='installation'?'Ordens de instalação':'Mudanças de endereço'}</h1><p>Consulta e acompanhamento das ordens de implantação.</p></div><div className="actions"><button className="btn ghost" onClick={load}><RefreshCw size={15}/>Atualizar</button></div></div><section className="card preview-orders"><div className="filters preview-filter-row"><label>Regional<select><option>Todas</option></select></label><label>Cidade<select><option>Todas</option></select></label><label>Situação<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}><option value="">Todas</option><option value="open">Em aberto</option><option value="done">Finalizadas</option></select></label><label>Buscar<input value={q} onChange={e=>setQ(e.target.value)} placeholder="OS, cliente ou cidade"/></label><button className="btn primary" onClick={()=>{setPage(1);load()}}>Aplicar</button></div><div className="tabs preview-tabs">{[['','Todas'],['open','Em aberto'],['done','Finalizadas'],['not_done','Não concluídas']].map(([v,l])=><button className={`tab ${status===v?'active':''}`} key={v} onClick={()=>{setStatus(v);setPage(1)}}>{l}{v===''?` (${total})`:''}</button>)}</div><div className="table-wrap"><table><thead><tr><th>Ordem / Cliente</th><th>Cidade e regional</th><th>Situação</th><th>Cadastro</th><th>Origem</th><th/></tr></thead><tbody>{data.map(o=><tr className="clickable" key={o.id} onClick={()=>api(`/service-orders/${o.id}`).then(r=>setSelected(r.data))}><td><b className="os-id">{o.external_id}</b><small>{o.customer_name||'Cliente não informado'}</small></td><td><b>{o.city||'Cidade não identificada'}</b><small>{o.regional||'Sem regional'}</small></td><td><span className={`tag ${['done','completed'].includes(o.status)?'green':o.status==='open'?'amber':'blue'}`}>{o.status_label||'Pendente'}</span></td><td>{o.source_created_at?new Date(o.source_created_at).toLocaleDateString('pt-BR'):'—'}<small>{o.source_created_at?new Date(o.source_created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''}</small></td><td>HubSoft</td><td><ChevronRight size={16}/></td></tr>)}{!loading&&!data.length&&<tr><td colSpan="6"><Empty title="Nenhuma ordem encontrada" description="Ajuste os filtros ou aguarde a sincronização."/></td></tr>}</tbody></table></div><div className="table-footer"><span>{loading?'Consultando...':`${total} registros · Página ${page} de ${pages}`}</span><div className="pages"><button className="page-num" disabled={page<=1} onClick={()=>setPage(page-1)}>Anterior</button><button className="page-num" disabled={page>=pages} onClick={()=>setPage(page+1)}>Próxima</button></div></div></section>{selected&&<Modal title={`Ordem ${selected.external_id}`} onClose={()=>setSelected(null)}><div className="preview-modal-tabs"><button className="active">Resumo</button><button>Histórico</button><button>Evidências</button></div><div className="detail-grid"><strong>Cliente</strong><span>{selected.client_code||'—'} · {selected.customer_name||'—'}</span><strong>Regional</strong><span>{selected.regional||'Não vinculada'}</span><strong>Cidade</strong><span>{selected.city||'Não identificada'}</span><strong>Situação</strong><span>{selected.status_label||'Pendente'}</span><strong>Tipo de serviço</strong><span>{operation==='installation'?'Instalação':'Mudança de endereço'}</span><strong>Motivo de fechamento</strong><span>{selected.close_reason||'Não finalizada'}</span><strong>Cadastro</strong><span>{selected.source_created_at?new Date(selected.source_created_at).toLocaleString('pt-BR'):'—'}</span></div><div className="evidence-section"><h4>Evidências e auditoria</h4>{selected.evidence?.length?selected.evidence.map((item,i)=><div className="evidence-item" key={i}><strong>{item.failed?'Auditoria com falha':'Evidência registrada'}</strong><small>{item.closed?new Date(item.closed).toLocaleString('pt-BR'):'Data não informada'}</small><p>{item.evidence?.text||'Sem relato textual.'}</p></div>):<p className="muted">Nenhuma evidência encontrada para esta ordem.</p>}</div></Modal>}</>}
-function IntegrationsPage(){const[data,setData]=useState([]),[open,setOpen]=useState(false),[form,setForm]=useState({name:'HubSoft Sempre',base_url:'https://api.hubsoft.com.br',username:'',password:'',client_id:'',client_secret:'',initial_sync_from:'2020-01-01T00:00',enabled:false}),[busy,setBusy]=useState(false),[message,setMessage]=useState('');const load=()=>api('/integrations/hubsoft/settings').then(r=>setData(r.data));useEffect(()=>{document.title='NEXO | Integrações';load();},[]);async function create(e){e.preventDefault();setBusy(true);setMessage('');try{const r=await api('/integrations/hubsoft',{method:'POST',body:JSON.stringify({name:form.name,base_url:form.base_url,enabled:form.enabled,initial_sync_from:form.initial_sync_from,credentials:{username:form.username,password:form.password,client_id:form.client_id,client_secret:form.client_secret}})});await api(`/integrations/hubsoft/${r.data.id}/discover`,{method:'POST'});setOpen(false);setMessage('Conexão criada. Os tipos de O.S. foram descobertos.');load();}catch(e){setMessage(e.message)}finally{setBusy(false)}}async function sync(c,mode){setBusy(true);try{const r=await api(`/integrations/hubsoft/${c.id}/sync`,{method:'POST',body:JSON.stringify({mode,from:mode==='initial'?(c.initial_sync_from||'2020-01-01T00:00'):undefined})});setMessage(`${r.data.imported} O.S. importadas.`);load()}catch(e){setMessage(`Falha na sincronização: ${e.message}`)}finally{setBusy(false)}}return <><Header title="Integrações" subtitle="Conecte o HubSoft em modo somente leitura para carregar O.S., cidades, regionais e responsáveis." action={<button className="primary" onClick={()=>setOpen(true)}><Plus size={17}/>Nova conexão</button>}/>{message&&<div className="alert success">{message}</div>}<div className="panel table-panel">{data.map(c=><div className="table-row" key={c.id}><div><strong>{c.name}</strong><small>{c.base_url} · {c.read_only?'Somente leitura':'Verifique as permissões'} · {c.last_sync_status||'Ainda não sincronizada'}</small></div><span className={c.enabled?'status-pill success':'status-pill'}>{c.enabled?'Ativa':'Pausada'}</span><button className="secondary" disabled={busy} onClick={()=>sync(c,'initial')}><RefreshCw size={15}/>Carga inicial</button><button className="icon-button" disabled={busy} onClick={()=>sync(c,'incremental')}><RefreshCw size={15}/></button></div>)}{!data.length&&<Empty title="Nenhuma integração" description="Cadastre a conexão HubSoft para iniciar a leitura histórica e incremental."/>}</div>{open&&<Modal title="Conectar HubSoft" onClose={()=>setOpen(false)}><form className="modal-form" onSubmit={create}><label>Nome da conexão<input autoFocus value={form.name} onChange={e=>setForm({...form,name:e.target.value})} required/></label><label>Domínio da API<input value={form.base_url} onChange={e=>setForm({...form,base_url:e.target.value})} required/></label><label>Usuário<input value={form.username} onChange={e=>setForm({...form,username:e.target.value})}/></label><PasswordInput label="Senha" value={form.password} onChange={v=>setForm({...form,password:v})}/><label>Client ID<input value={form.client_id} onChange={e=>setForm({...form,client_id:e.target.value})}/></label><PasswordInput label="Client Secret" value={form.client_secret} onChange={v=>setForm({...form,client_secret:v})}/><label>Início da carga histórica<input type="datetime-local" value={form.initial_sync_from} onChange={e=>setForm({...form,initial_sync_from:e.target.value})}/></label><button className="primary" disabled={busy}><Save size={16}/>{busy?'Validando conexão...':'Salvar e descobrir tipos de O.S.'}</button></form></Modal>}</>}
-function SettingsHub(){const[section,setSection]=useState('overview'),[settings,setSettings]=useState({enabled:false,allowed_domain:''}),[saved,setSaved]=useState(false);useEffect(()=>{document.title='NEXO | Configurações';api('/admin/security-settings').then(r=>setSettings(r.googleLogin)).catch(()=>{});},[]);async function save(){await api('/admin/security-settings',{method:'PUT',body:JSON.stringify(settings)});setSaved(true);setTimeout(()=>setSaved(false),2500);}const tabs=[['overview','Visão geral'],['regionals','Regionais'],['cities','Cidades'],['integrations','Integrações'],['accounts','Contas e permissões']];return <><Header title="Configurações" subtitle="Contas, estrutura operacional e integrações do ambiente NEXO."/><div className="settings-nav">{tabs.map(([id,label])=><button key={id} className={section===id?'active':''} onClick={()=>setSection(id)}>{label}</button>)}</div>{section==='regionals'&&<RegionalsPage/>}{section==='cities'&&<CitiesPage/>}{section==='integrations'&&<IntegrationsPage/>}{section==='accounts'&&<AccountManager/>}{section==='overview'&&<div className="settings-grid"><section className="panel settings-card"><div><span className="eyebrow">AUTENTICAÇÃO</span><h3>Login com Google</h3><p>Permite o login federado somente para o domínio corporativo informado.</p></div><label className="switch-row"><input type="checkbox" checked={settings.enabled} onChange={e=>setSettings({...settings,enabled:e.target.checked})}/><span>Autorizar login pelo Google</span></label><label>Domínio permitido<input placeholder="empresa.com.br" value={settings.allowed_domain} onChange={e=>setSettings({...settings,allowed_domain:e.target.value})}/></label>{saved&&<div className="alert success">Configuração salva.</div>}<button className="primary" onClick={save}>Salvar configuração</button></section><section className="panel settings-card"><span className="eyebrow">ESTRUTURA OPERACIONAL</span><h3>Regionais, cidades e integrações</h3><p>Centralize a configuração da operação. As cidades são vinculadas a uma regional e o HubSoft define os tipos de O.S. lidos.</p><button className="secondary" onClick={()=>setSection('regionals')}><Map size={16}/>Gerenciar estrutura</button></section></div>}</>}
-function Dashboard(){const[data,setData]=useState(null),[error,setError]=useState('');const load=()=>api('/operations/summary?from=2024-01-01').then(r=>setData(r.data)).catch(e=>setError(e.message));useEffect(()=>{document.title='NEXO | Visão geral';load();},[]);const totals=data?.totals||{},regions=data?.byRegional||[],cities=data?.byCity||[],reasons=data?.byCloseReason||[];const maxRegion=Math.max(1,...regions.map(x=>Number(x.total||0))),maxReason=Math.max(1,...reasons.map(x=>Number(x.total||0))),closed=Number(totals.completed_count||0);return <><Header title="Visão geral" subtitle="Ordens do HubSoft desde 2024, separadas por situação e motivo de fechamento." action={<button className="secondary" onClick={load}><RefreshCw size={16}/>Atualizar</button>}/><div className="hero-strip"><div><span className="eyebrow">HUBSOFT · HISTÓRICO DESDE 2024</span><h2>Instalações e mudanças de endereço.</h2><p>Ordens abertas permanecem em tratativa; ordens encerradas são separadas pelo motivo informado no HubSoft.</p></div><div className="hero-stat"><Activity size={20}/><strong>{closed||'—'}</strong><span>O.S. finalizadas no período</span></div></div><div className="metric-grid"><Metric label="O.S. carregadas" value={totals.total_count??'—'} tone="navy"/><Metric label="O.S. finalizadas" value={totals.completed_count??'—'} tone="teal"/><Metric label="Alertas de fechamento" value={totals.alerts_count??'—'} tone="blue"/><Metric label="O.S. abertas" value={totals.open_count??'—'} tone="orange"/></div>{error&&<div className="alert warning">Não foi possível ler os indicadores. Verifique a sincronização HubSoft.</div>}<section className="section-grid"><div className="panel"><div className="panel-head"><div><span className="eyebrow">DISTRIBUIÇÃO</span><h3>O.S. por regional</h3></div><span className="muted">Atualização automática a cada 30 min</span></div>{regions.length?regions.map(r=><div className="chart-row" key={r.regional}><div><strong>{r.regional}</strong><small>{r.completed} finalizadas · {r.alerts} alertas</small></div><div className="chart-track"><span style={{width:`${Math.max(4,Math.round(Number(r.total||0)/maxRegion*100))}%`}}/></div><b>{r.total}</b></div>):<Empty title="Sem dados de regional" description="A associação cidade-regional será aplicada na sincronização."/>}</div><div className="panel"><div className="panel-head"><div><span className="eyebrow">FECHAMENTOS</span><h3>Motivos de fechamento</h3></div><span className="muted">{closed} O.S. finalizadas</span></div>{reasons.length?reasons.map(r=>{const pct=closed?Math.round(Number(r.total||0)/closed*100):0;return <div className="chart-row reason-row" key={r.close_reason}><div><strong>{r.close_reason}</strong><small>{r.installation} instalações · {r.address_change} mudanças · {pct}% do total</small></div><div className="chart-track reason-track"><span style={{width:`${Math.max(4,Math.round(Number(r.total||0)/maxReason*100))}%`}}/></div><b>{r.total}</b></div>}):<Empty title="Nenhum fechamento registrado" description="Os motivos aparecem após a leitura das O.S. encerradas."/>}</div></section><section className="panel"><div className="panel-head"><div><span className="eyebrow">RANKING</span><h3>Principais cidades</h3></div><span className="muted">Volume total de O.S.</span></div><div className="city-grid">{cities.slice(0,10).map((c,i)=><div className="city-card" key={`${c.city}-${c.regional}`}><span>{String(i+1).padStart(2,'0')}</span><div><strong>{c.city}</strong><small>{c.regional}</small></div><b>{c.total}</b></div>)}{!cities.length&&<Empty title="Nenhuma cidade carregada" description="As cidades aparecem automaticamente a partir do HubSoft."/>}</div></section></>}
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Activity,
+  BarChart3,
+  Bell,
+  Boxes,
+  BriefcaseBusiness,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardList,
+  FileText,
+  Gauge,
+  Eye,
+  EyeOff,
+  LogOut,
+  Menu,
+  Network,
+  Plus,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  Users,
+  MapPin,
+  Map,
+  UserPlus,
+  Pencil,
+  Save,
+  X,
+  Search,
+} from "lucide-react";
+import "./tokens.css";
+import "./styles.css";
+import {
+  AdminRegionalsPageV2,
+  AdminCitiesPage,
+  AdminAccountManager,
+  AdminRolesPage,
+  AdminSettingsHub,
+} from "./adminPages.jsx";
+SettingsPage = AdminSettingsHub;
+RegionalsPage = AdminRegionalsPageV2;
+CitiesPage = AdminCitiesPage;
+AccountManager = AdminAccountManager;
+const nav = [
+  ["Visão geral", Gauge, "dashboard"],
+  ["Ordens de instalação", ClipboardList, "service-orders-installation"],
+  ["Mudanças de endereço", MapPin, "service-orders-address"],
+  ["Protocolos", ClipboardList, "protocols"],
+  ["Comunicação", Bell, "communication"],
+  ["Solicitações", FileText, "requests"],
+  ["Projetos", BriefcaseBusiness, "projects"],
+  ["Atividades", CheckCircle2, "activities"],
+  ["Qualidade e SLA", ShieldCheck, "quality"],
+  ["Capacidade", BarChart3, "capacity"],
+  ["Relatórios", BarChart3, "reports"],
+];
+const admin = [["Configurações", Settings, "settings"]];
+async function api(path, o = {}) {
+  const r = await fetch(`/api${path}`, {
+    credentials: "include",
+    headers: { "Content-Type": "application/json", ...(o.headers || {}) },
+    ...o,
+  });
+  const b = r.status === 204 ? null : await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(b?.error || `HTTP_${r.status}`);
+  return b;
+}
+function PasswordInput({
+  value,
+  onChange,
+  label = "Senha",
+  autoComplete = "new-password",
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <label>
+      {label}
+      <div className="password-field">
+        <input
+          type={show ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          autoComplete={autoComplete}
+          required
+        />
+        <button
+          type="button"
+          className="password-toggle"
+          aria-label={show ? "Ocultar senha" : "Mostrar senha"}
+          onClick={() => setShow(!show)}
+        >
+          {show ? <EyeOff size={17} /> : <Eye size={17} />}
+        </button>
+      </div>
+    </label>
+  );
+}
+function Login({ done }) {
+  const [mode, setMode] = useState("password"),
+    [email, setEmail] = useState(""),
+    [password, setPassword] = useState(""),
+    [code, setCode] = useState(""),
+    [newPassword, setNewPassword] = useState(""),
+    [challenge, setChallenge] = useState(""),
+    [qr, setQr] = useState(null),
+    [secret, setSecret] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    document.title =
+      mode === "password" ? "NEXO | Login" : "NEXO | Autenticação";
+  }, [mode]);
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (mode === "password") {
+        const r = await api("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        });
+        setChallenge(r.challenge);
+        if (r.next === "enroll") {
+          const q = await api(`/auth/mfa/enroll/${r.challenge}`);
+          setQr(q.qrDataUrl);
+          setSecret(q.secret);
+          setMode("enroll");
+        } else setMode("verify");
+      } else if (mode === "enroll") {
+        await api("/auth/mfa/enroll", {
+          method: "POST",
+          body: JSON.stringify({ challenge, code }),
+        });
+        done();
+      } else if (mode === "verify") {
+        await api("/auth/mfa/verify", {
+          method: "POST",
+          body: JSON.stringify({ challenge, code }),
+        });
+        done();
+      } else if (mode === "recovery-start") {
+        const r = await api("/auth/password/recovery/start", {
+          method: "POST",
+          body: JSON.stringify({ email }),
+        });
+        if (!r.challenge) throw Error("RECOVERY_NOT_AVAILABLE");
+        setChallenge(r.challenge);
+        setMode("recovery-complete");
+      } else {
+        await api("/auth/password/recovery/complete", {
+          method: "POST",
+          body: JSON.stringify({ challenge, code, password: newPassword }),
+        });
+        setMode("password");
+        setPassword("");
+        setCode("");
+      }
+    } catch (x) {
+      setError(
+        x.message === "INVALID_MFA_CODE"
+          ? "Código inválido ou expirado."
+          : x.message === "RECOVERY_NOT_AVAILABLE"
+            ? "Não foi possível iniciar a recuperação."
+            : x.message.includes("429")
+              ? "Muitas tentativas. Aguarde alguns minutos e tente novamente."
+              : "Não foi possível concluir esta etapa.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  const title =
+    mode === "enroll"
+      ? "Cadastre seu Authenticator"
+      : mode === "verify"
+        ? "Confirme seu Authenticator"
+        : mode === "recovery-start"
+          ? "Recuperar senha"
+          : mode === "recovery-complete"
+            ? "Defina uma nova senha"
+            : "Entrar no NEXO";
+  return (
+    <main className="auth-shell">
+      <section className="auth-art">
+        <img src="/nexo-logo.png" alt="NEXO" />
+        <div>
+          <span>Gestão de implantação</span>
+          <h1>
+            Da demanda
+            <br />à conexão.
+          </h1>
+          <p>
+            Organize protocolos, equipes e decisões em um único fluxo
+            operacional.
+          </p>
+        </div>
+      </section>
+      <section className="auth-panel">
+        <div className="auth-card">
+          <img className="auth-mark" src="/nexo-logo.png" alt="NEXO" />
+          <p className="eyebrow">ACESSO SEGURO</p>
+          <h2>{title}</h2>
+          {mode === "enroll" && (
+            <p className="muted">
+              Abra o Google Authenticator, leia o QR Code e informe o código
+              gerado.
+            </p>
+          )}
+          {mode === "verify" && (
+            <p className="muted">
+              Informe o código de 6 dígitos do seu Authenticator.
+            </p>
+          )}
+          {mode === "password" && (
+            <p className="muted">
+              Use suas credenciais corporativas para continuar.
+            </p>
+          )}
+          <form onSubmit={submit}>
+            {mode === "password" && (
+              <>
+                <label>
+                  E-mail
+                  <input
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </label>
+                <PasswordInput
+                  label="Senha"
+                  value={password}
+                  onChange={setPassword}
+                  autoComplete="current-password"
+                />
+              </>
+            )}
+            {(mode === "enroll" ||
+              mode === "verify" ||
+              mode === "recovery-complete") && (
+              <label>
+                Código do Authenticator
+                <input
+                  inputMode="numeric"
+                  maxLength="6"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  required
+                />
+              </label>
+            )}
+            {mode === "enroll" && qr && (
+              <div className="mfa-qr">
+                <img src={qr} alt="QR Code para cadastrar o Authenticator" />
+                <code>{secret}</code>
+              </div>
+            )}
+            {mode === "recovery-start" && (
+              <label>
+                E-mail
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </label>
+            )}
+            {mode === "recovery-complete" && (
+              <PasswordInput
+                label="Nova senha"
+                value={newPassword}
+                onChange={setNewPassword}
+              />
+            )}{" "}
+            {error && <div className="alert danger">{error}</div>}
+            <button className="primary wide" disabled={busy}>
+              {busy
+                ? "Processando..."
+                : mode === "password"
+                  ? "Continuar"
+                  : mode === "enroll"
+                    ? "Ativar Authenticator"
+                    : mode === "verify"
+                      ? "Validar código"
+                      : mode === "recovery-start"
+                        ? "Enviar"
+                        : "Alterar senha"}
+              <ChevronRight size={18} />
+            </button>
+          </form>
+          {mode === "password" && (
+            <button
+              className="link-button"
+              onClick={() => {
+                setMode("recovery-start");
+                setError("");
+              }}
+            >
+              Esqueci minha senha
+            </button>
+          )}
+          {mode !== "password" && (
+            <button
+              className="link-button"
+              onClick={() => {
+                setMode("password");
+                setError("");
+              }}
+            >
+              Voltar ao login
+            </button>
+          )}
+          <p className="security-note">
+            <ShieldCheck size={16} /> MFA obrigatório e sessão protegida
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
+function Empty({ title, description, action, onAction = () => {} }) {
+  return (
+    <div className="empty">
+      <div className="empty-icon">
+        <Boxes size={22} />
+      </div>
+      <h3>{title}</h3>
+      <p>{description}</p>
+      {action && (
+        <button className="secondary" onClick={onAction}>
+          <Plus size={16} />
+          {action}
+        </button>
+      )}
+    </div>
+  );
+}
+function Header({ title, subtitle, action }) {
+  return (
+    <div className="page-header">
+      <div>
+        <span className="eyebrow">NEXO · GESTÃO DE IMPLANTAÇÃO</span>
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
+      </div>
+      {action}
+    </div>
+  );
+}
+function Modal({ title, onClose, children }) {
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="modal-card">
+        <div className="modal-head">
+          <h3>{title}</h3>
+          <button className="icon-button" onClick={onClose}>
+            <X size={17} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+function Metric({ label, value, tone }) {
+  return (
+    <div className={`metric ${tone}`}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+      <small>Atualização vinculada ao banco NEXO</small>
+    </div>
+  );
+}
+function DashboardLegacy() {
+  const [data, setData] = useState(null),
+    [error, setError] = useState("");
+  const load = () =>
+    api("/operations/summary?from=2024-01-01")
+      .then((r) => setData(r.data))
+      .catch((e) => setError(e.message));
+  useEffect(() => {
+    document.title = "NEXO | Visão geral";
+    load();
+  }, []);
+  const totals = data?.totals || {},
+    regions = data?.byRegional || [],
+    cities = data?.byCity || [],
+    reasons = data?.byCloseReason || [];
+  const max = Math.max(1, ...regions.map((x) => Number(x.total || 0)));
+  return (
+    <>
+      <Header
+        title="Visão geral"
+        subtitle="Ordens do HubSoft desde 2024, separadas por situação e motivo de fechamento."
+        action={
+          <button className="secondary" onClick={load}>
+            <RefreshCw size={16} />
+            Atualizar
+          </button>
+        }
+      />
+      <div className="hero-strip">
+        <div>
+          <span className="eyebrow">HUBSOFT · HISTÓRICO DESDE 2024</span>
+          <h2>Instalações e mudanças de endereço.</h2>
+          <p>
+            Ordens abertas permanecem em tratativa; ordens encerradas são
+            separadas pelo tipo de fechamento.
+          </p>
+        </div>
+        <div className="hero-stat">
+          <Activity size={20} />
+          <strong>{totals.completed_count ?? "—"}</strong>
+          <span>O.S. fechadas no período</span>
+        </div>
+      </div>
+      <div className="metric-grid">
+        <Metric
+          label="O.S. carregadas"
+          value={totals.total_count ?? "—"}
+          tone="navy"
+        />
+        <Metric
+          label="O.S. fechadas"
+          value={totals.completed_count ?? "—"}
+          tone="teal"
+        />
+        <Metric
+          label="Alertas de fechamento"
+          value={totals.alerts_count ?? "—"}
+          tone="blue"
+        />
+        <Metric
+          label="O.S. abertas"
+          value={totals.open_count ?? "—"}
+          tone="orange"
+        />
+      </div>
+      {error && (
+        <div className="alert warning">
+          Não foi possível ler os indicadores. Verifique a sincronização
+          HubSoft.
+        </div>
+      )}
+      <section className="section-grid">
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">DISTRIBUIÇÃO</span>
+              <h3>O.S. por regional</h3>
+            </div>
+            <span className="muted">Atualização automática a cada 30 min</span>
+          </div>
+          {regions.length ? (
+            regions.map((r) => (
+              <div className="chart-row" key={r.regional}>
+                <div>
+                  <strong>{r.regional}</strong>
+                  <small>
+                    {r.completed} fechadas · {r.alerts} alertas
+                  </small>
+                </div>
+                <div className="chart-track">
+                  <span
+                    style={{
+                      width: `${Math.max(4, Math.round((Number(r.total || 0) / max) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <b>{r.total}</b>
+              </div>
+            ))
+          ) : (
+            <Empty
+              title="Sem dados de regional"
+              description="A associação cidade-regional será aplicada na sincronização."
+            />
+          )}
+        </div>
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">FECHAMENTOS</span>
+              <h3>Tipos de fechamento</h3>
+            </div>
+            <span className="muted">Somente O.S. fechadas</span>
+          </div>
+          {reasons.length ? (
+            reasons.map((r) => (
+              <div className="chart-row" key={r.close_reason}>
+                <div>
+                  <strong>{r.close_reason}</strong>
+                  <small>
+                    {r.installation} instalações · {r.address_change} mudanças
+                  </small>
+                </div>
+                <b>{r.total}</b>
+              </div>
+            ))
+          ) : (
+            <Empty
+              title="Nenhum fechamento registrado"
+              description="Os motivos aparecem após a leitura das O.S. encerradas."
+            />
+          )}
+        </div>
+      </section>
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <span className="eyebrow">RANKING</span>
+            <h3>Principais cidades</h3>
+          </div>
+        </div>
+        <div className="city-grid">
+          {cities.slice(0, 10).map((c, i) => (
+            <div className="city-card" key={`${c.city}-${c.regional}`}>
+              <span>{String(i + 1).padStart(2, "0")}</span>
+              <div>
+                <strong>{c.city}</strong>
+                <small>{c.regional}</small>
+              </div>
+              <b>{c.total}</b>
+            </div>
+          ))}
+          {!cities.length && (
+            <Empty
+              title="Nenhuma cidade carregada"
+              description="As cidades aparecem automaticamente a partir do HubSoft."
+            />
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
+function RegionalsPage() {
+  const [data, setData] = useState([]),
+    [open, setOpen] = useState(false),
+    [form, setForm] = useState({ name: "" });
+  const load = () => api("/regionals").then((r) => setData(r.data));
+  useEffect(() => {
+    document.title = "NEXO | Regionais";
+    load();
+  }, []);
+  async function save(e) {
+    e.preventDefault();
+    await api("/regionals", { method: "POST", body: JSON.stringify(form) });
+    setOpen(false);
+    setForm({ name: "" });
+    load();
+  }
+  return (
+    <>
+      <Header
+        title="Regionais"
+        subtitle="Organize a cobertura operacional por regional."
+        action={
+          <button className="primary" onClick={() => setOpen(true)}>
+            <Plus size={17} />
+            Nova regional
+          </button>
+        }
+      />
+      <div className="panel table-panel">
+        <div className="table-head">
+          <strong>{data.length} regionais cadastradas</strong>
+          <span>Escopo operacional do NEXO</span>
+        </div>
+        {data.map((r) => (
+          <div className="table-row" key={r.id}>
+            <div>
+              <strong>{r.name}</strong>
+              <small>
+                {r.city_count} cidades · {r.responsible_count || 0} responsáveis
+              </small>
+            </div>
+            <span className={r.active ? "status-pill success" : "status-pill"}>
+              {r.active ? "Ativa" : "Inativa"}
+            </span>
+            <button className="icon-button">
+              <Pencil size={16} />
+            </button>
+          </div>
+        ))}
+        {!data.length && (
+          <Empty
+            title="Nenhuma regional cadastrada"
+            description="Cadastre a primeira regional para organizar cidades e escopos."
+          />
+        )}
+      </div>
+      {open && (
+        <Modal title="Nova regional" onClose={() => setOpen(false)}>
+          <form className="modal-form" onSubmit={save}>
+            <label>
+              Nome
+              <input
+                autoFocus
+                value={form.name}
+                onChange={(e) => setForm({ name: e.target.value })}
+                required
+              />
+            </label>
+            <button className="primary">
+              <Save size={16} />
+              Salvar regional
+            </button>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+function CitiesPage() {
+  const [data, setData] = useState([]),
+    [regionals, setRegionals] = useState([]),
+    [open, setOpen] = useState(false),
+    [form, setForm] = useState({ name: "", state_code: "", regional_id: "" });
+  const load = () =>
+    Promise.all([api("/cities"), api("/regionals")]).then(([c, r]) => {
+      setData(c.data);
+      setRegionals(r.data);
+    });
+  useEffect(() => {
+    document.title = "NEXO | Cidades";
+    load();
+  }, []);
+  async function save(e) {
+    e.preventDefault();
+    await api("/cities", { method: "POST", body: JSON.stringify(form) });
+    setOpen(false);
+    setForm({ name: "", state_code: "", regional_id: "" });
+    load();
+  }
+  return (
+    <>
+      <Header
+        title="Cidades"
+        subtitle="Vincule cada cidade à regional responsável."
+        action={
+          <button className="primary" onClick={() => setOpen(true)}>
+            <Plus size={17} />
+            Nova cidade
+          </button>
+        }
+      />
+      <div className="panel table-panel">
+        <div className="table-head">
+          <strong>{data.length} cidades cadastradas</strong>
+          <span>Escopo automático para O.S.</span>
+        </div>
+        {data.map((c) => (
+          <div className="table-row" key={c.id}>
+            <div>
+              <strong>
+                {c.name}
+                {c.state_code && ` / ${c.state_code}`}
+              </strong>
+              <small>{c.regional || "Sem regional vinculada"}</small>
+            </div>
+            <span className={c.active ? "status-pill success" : "status-pill"}>
+              {c.active ? "Ativa" : "Inativa"}
+            </span>
+            <button className="icon-button">
+              <Pencil size={16} />
+            </button>
+          </div>
+        ))}
+        {!data.length && (
+          <Empty
+            title="Nenhuma cidade cadastrada"
+            description="Cadastre cidades e associe-as às regionais para iniciar a distribuição."
+          />
+        )}
+      </div>
+      {open && (
+        <Modal title="Nova cidade" onClose={() => setOpen(false)}>
+          <form className="modal-form" onSubmit={save}>
+            <label>
+              Nome da cidade
+              <input
+                autoFocus
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                required
+              />
+            </label>
+            <label>
+              UF
+              <input
+                maxLength="2"
+                placeholder="MG"
+                value={form.state_code}
+                onChange={(e) =>
+                  setForm({ ...form, state_code: e.target.value.toUpperCase() })
+                }
+              />
+            </label>
+            <label>
+              Regional
+              <select
+                value={form.regional_id}
+                onChange={(e) =>
+                  setForm({ ...form, regional_id: e.target.value })
+                }
+              >
+                <option value="">Sem regional</option>
+                {regionals.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="primary">
+              <Save size={16} />
+              Salvar cidade
+            </button>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+function ServiceOrdersPage({ operation }) {
+  const [data, setData] = useState([]),
+    [page, setPage] = useState(1),
+    [pages, setPages] = useState(1),
+    [total, setTotal] = useState(0),
+    [loading, setLoading] = useState(true),
+    [selected, setSelected] = useState(null),
+    [q, setQ] = useState(""),
+    [status, setStatus] = useState("");
+  const load = () => {
+    setLoading(true);
+    const params = new URLSearchParams({
+      operation,
+      page: String(page),
+      limit: "25",
+    });
+    if (q.trim()) params.set("q", q.trim());
+    if (status) params.set("status", status);
+    api(`/service-orders?${params}`)
+      .then((r) => {
+        setData(r.data);
+        setPages(r.pages);
+        setTotal(r.total);
+      })
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    document.title = `NEXO | ${operation === "installation" ? "Ordens de instalação" : "Mudanças de endereço"}`;
+    load();
+  }, [operation, page, status]);
+  function search(e) {
+    e.preventDefault();
+    if (page !== 1) setPage(1);
+    else load();
+  }
+  const closed = data.filter(
+    (x) => x.status === "done" || x.status === "completed",
+  ).length;
+  return (
+    <>
+      <Header
+        title={
+          operation === "installation"
+            ? "Ordens de instalação"
+            : "Mudanças de endereço"
+        }
+        subtitle="Consulte O.S. abertas, pendentes, aguardando agendamento e finalizadas."
+        action={
+          <button className="secondary" onClick={load}>
+            <RefreshCw size={16} />
+            Atualizar
+          </button>
+        }
+      />
+      <form className="toolbar-search" onSubmit={search}>
+        <input
+          placeholder="Buscar por número da O.S., código ou cliente"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Todas as situações</option>
+          <option value="open">Abertas</option>
+          <option value="done">Finalizadas</option>
+        </select>
+        <button className="primary">Buscar</button>
+      </form>
+      <div className="metric-grid">
+        <Metric label="Total no histórico" value={total} tone="teal" />
+        <Metric
+          label="Abertas"
+          value={
+            status === "open"
+              ? total
+              : data.filter((x) => x.status === "open").length
+          }
+          tone="blue"
+        />
+        <Metric
+          label="Finalizadas"
+          value={status === "done" ? total : closed}
+          tone="navy"
+        />
+      </div>
+      <div className="panel table-panel">
+        <div className="table-head">
+          <strong>Ordens de serviço</strong>
+          <span>
+            {loading ? "Lendo dados..." : `Página ${page} de ${pages}`}
+          </span>
+        </div>
+        {data.map((o) => (
+          <button
+            className="table-row table-row-button"
+            key={o.id}
+            onClick={() =>
+              api(`/service-orders/${o.id}`).then((r) => setSelected(r.data))
+            }
+          >
+            <div>
+              <strong>
+                O.S. #{o.external_id} ·{" "}
+                {o.customer_name || "Cliente não informado"}
+              </strong>
+              <small>
+                Cliente {o.client_code || "não informado"} ·{" "}
+                {o.city || "Cidade não identificada"} ·{" "}
+                {o.regional || "Sem regional"}
+              </small>
+            </div>
+            <div>
+              <span
+                className={
+                  o.status === "done" || o.status === "completed"
+                    ? "status-pill success"
+                    : "status-pill"
+                }
+              >
+                {o.status_label || "Pendente"}
+              </span>
+              <small>
+                {o.status === "done" || o.status === "completed"
+                  ? o.close_reason || "Motivo não informado"
+                  : "Em aberto"}
+              </small>
+            </div>
+          </button>
+        ))}
+        {!loading && !data.length && (
+          <Empty
+            title="Nenhuma ordem encontrada"
+            description="Ajuste os filtros ou aguarde a sincronização do HubSoft."
+          />
+        )}
+        <div className="pagination">
+          <button
+            className="secondary"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            Anterior
+          </button>
+          <span>
+            Página {page} de {pages}
+          </span>
+          <button
+            className="secondary"
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            Próxima
+          </button>
+        </div>
+      </div>
+      {selected && (
+        <Modal
+          title={`O.S. ${selected.external_id}`}
+          onClose={() => setSelected(null)}
+        >
+          <div className="detail-grid">
+            <strong>Cliente</strong>
+            <span>
+              {selected.client_code || "—"} · {selected.customer_name || "—"}
+            </span>
+            <strong>Operação</strong>
+            <span>
+              {selected.operation === "installation"
+                ? "Instalação"
+                : "Mudança de endereço"}
+            </span>
+            <strong>Situação</strong>
+            <span>{selected.status_label || "Pendente"}</span>
+            <strong>Motivo de fechamento</strong>
+            <span>{selected.close_reason || "Não finalizada"}</span>
+            <strong>Cidade</strong>
+            <span>{selected.city || "Não identificada"}</span>
+            <strong>Regional</strong>
+            <span>{selected.regional || "Não vinculada"}</span>
+            <strong>Responsável</strong>
+            <span>{selected.responsible_name || "Não informado"}</span>
+            <strong>Cadastro</strong>
+            <span>
+              {selected.source_created_at
+                ? new Date(selected.source_created_at).toLocaleString("pt-BR")
+                : "—"}
+            </span>
+            <strong>Encerramento</strong>
+            <span>
+              {selected.source_closed_at
+                ? new Date(selected.source_closed_at).toLocaleString("pt-BR")
+                : "—"}
+            </span>
+          </div>
+          <div className="evidence-section">
+            <h4>Auditoria do Retiradas</h4>
+            {selected.evidence?.length ? (
+              selected.evidence.map((item, index) => (
+                <div className="evidence-item" key={`${item.number}-${index}`}>
+                  <strong>
+                    {item.failed
+                      ? "Auditoria com falha"
+                      : "Evidência registrada"}
+                  </strong>
+                  <small>
+                    {item.closed
+                      ? new Date(item.closed).toLocaleString("pt-BR")
+                      : "Data não informada"}{" "}
+                    · {Number(item.evidence?.photos || 0)} foto(s) ·{" "}
+                    {Number(item.evidence?.attachments || 0)} anexo(s)
+                  </small>
+                  <p>{item.evidence?.text || "Sem relato textual."}</p>
+                </div>
+              ))
+            ) : (
+              <p className="muted">
+                Nenhuma evidência de auditoria encontrada para esta O.S.
+              </p>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+function LegacyIntegrationsPage() {
+  return null;
+}
+function UsersPage() {
+  const [data, setData] = useState([]),
+    [open, setOpen] = useState(false),
+    [form, setForm] = useState({
+      email: "",
+      display_name: "",
+      password: "",
+      is_super_admin: false,
+    });
+  const load = () => api("/admin/users").then((r) => setData(r.data));
+  useEffect(() => {
+    document.title = "NEXO | Usuários";
+    load();
+  }, []);
+  async function save(e) {
+    e.preventDefault();
+    await api("/admin/users", { method: "POST", body: JSON.stringify(form) });
+    setOpen(false);
+    setForm({
+      email: "",
+      display_name: "",
+      password: "",
+      is_super_admin: false,
+    });
+    load();
+  }
+  return (
+    <>
+      <Header
+        title="Usuários e acesso"
+        subtitle="Crie e mantenha as contas do ambiente dentro de Configurações."
+        action={
+          <button className="primary" onClick={() => setOpen(true)}>
+            <UserPlus size={17} />
+            Nova conta
+          </button>
+        }
+      />
+      <div className="panel table-panel">
+        {data.map((u) => (
+          <div className="table-row" key={u.id}>
+            <div>
+              <strong>{u.display_name}</strong>
+              <small>{u.email}</small>
+            </div>
+            <span className={u.active ? "status-pill success" : "status-pill"}>
+              {u.active ? "Ativo" : "Inativo"}
+            </span>
+            <span className="status-pill">
+              {u.totp_enrolled_at ? "MFA ativo" : "MFA pendente"}
+            </span>
+          </div>
+        ))}
+      </div>
+      {open && (
+        <Modal title="Criar conta" onClose={() => setOpen(false)}>
+          <form className="modal-form" onSubmit={save}>
+            <label>
+              Nome
+              <input
+                autoFocus
+                value={form.display_name}
+                onChange={(e) =>
+                  setForm({ ...form, display_name: e.target.value })
+                }
+                required
+              />
+            </label>
+            <label>
+              E-mail
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                required
+              />
+            </label>
+            <PasswordInput
+              label="Senha inicial"
+              value={form.password}
+              onChange={(v) => setForm({ ...form, password: v })}
+            />
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={form.is_super_admin}
+                onChange={(e) =>
+                  setForm({ ...form, is_super_admin: e.target.checked })
+                }
+              />{" "}
+              Administrador geral
+            </label>
+            <button className="primary">
+              <Save size={16} />
+              Criar conta
+            </button>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+function SettingsPage() {
+  const [settings, setSettings] = useState({
+      enabled: false,
+      allowed_domain: "",
+    }),
+    [saved, setSaved] = useState(false);
+  useEffect(() => {
+    document.title = "NEXO | Configurações";
+    api("/admin/security-settings")
+      .then((r) => setSettings(r.googleLogin))
+      .catch(() => {});
+  }, []);
+  async function save() {
+    await api("/admin/security-settings", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    });
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2500);
+  }
+  return (
+    <>
+      <Header
+        title="Configurações"
+        subtitle="Contas, autenticação e integrações do ambiente NEXO."
+      />
+      <div className="settings-grid">
+        <section className="panel settings-card">
+          <div>
+            <span className="eyebrow">AUTENTICAÇÃO</span>
+            <h3>Login com Google</h3>
+            <p>
+              Permite o login federado somente para o domínio corporativo
+              informado.
+            </p>
+          </div>
+          <label className="switch-row">
+            <input
+              type="checkbox"
+              checked={settings.enabled}
+              onChange={(e) =>
+                setSettings({ ...settings, enabled: e.target.checked })
+              }
+            />
+            <span>Autorizar login pelo Google</span>
+          </label>
+          <label>
+            Domínio permitido
+            <input
+              placeholder="empresa.com.br"
+              value={settings.allowed_domain}
+              onChange={(e) =>
+                setSettings({ ...settings, allowed_domain: e.target.value })
+              }
+            />
+          </label>
+          {saved && <div className="alert success">Configuração salva.</div>}
+          <button className="primary" onClick={save}>
+            Salvar configuração
+          </button>
+        </section>
+        <section className="panel settings-card">
+          <span className="eyebrow">GESTÃO</span>
+          <h3>Contas e permissões</h3>
+          <p>
+            Crie, edite e desative contas pelo módulo Usuários e acesso. O
+            Authenticator é obrigatório no primeiro login.
+          </p>
+          <button
+            className="secondary"
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent("nexo:navigate", { detail: "users" }),
+              )
+            }
+          >
+            <Users size={16} />
+            Gerenciar contas
+          </button>
+        </section>
+      </div>
+    </>
+  );
+}
+function ProtocolsPage() {
+  const [data, setData] = useState([]),
+    [page, setPage] = useState(1),
+    [pages, setPages] = useState(1),
+    [total, setTotal] = useState(0),
+    [q, setQ] = useState(""),
+    [status, setStatus] = useState(""),
+    [priority, setPriority] = useState(""),
+    [selected, setSelected] = useState(null),
+    [loading, setLoading] = useState(false),
+    [error, setError] = useState(""),
+    [comment, setComment] = useState("");
+  const load = () => {
+    setLoading(true);
+    const p = new URLSearchParams({ page: String(page), limit: "25" });
+    if (q.trim()) p.set("q", q.trim());
+    if (status) p.set("status", status);
+    if (priority) p.set("priority", priority);
+    api(`/protocols?${p}`)
+      .then((r) => {
+        setData(r.data);
+        setPages(r.pages);
+        setTotal(r.total);
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    document.title = "NEXO | Protocolos";
+    load();
+  }, [page, status, priority]);
+  async function open(id) {
+    setError("");
+    try {
+      const r = await api(`/protocols/${id}`);
+      setSelected(r.data);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  async function changeStatus(next) {
+    if (!selected) return;
+    try {
+      await api(`/protocols/${selected.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: next }),
+      });
+      await open(selected.id);
+      load();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  async function addComment(e) {
+    e.preventDefault();
+    if (!selected || !comment.trim()) return;
+    try {
+      await api(`/protocols/${selected.id}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ body: comment }),
+      });
+      setComment("");
+      await open(selected.id);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  function search(e) {
+    e.preventDefault();
+    if (page !== 1) setPage(1);
+    else load();
+  }
+  return (
+    <>
+      <Header
+        title="Protocolos"
+        subtitle="Fila única de tratativas, com origem na O.S., histórico e responsabilidade operacional."
+        action={
+          <button className="secondary" onClick={load}>
+            <RefreshCw size={16} />
+            Atualizar
+          </button>
+        }
+      />
+      <form className="toolbar-search" onSubmit={search}>
+        <input
+          placeholder="Buscar protocolo, O.S., cliente ou código"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Todos os status</option>
+          <option value="new">Novo</option>
+          <option value="triage">Triagem</option>
+          <option value="analysis">Em análise</option>
+          <option value="awaiting_regional">Aguardando regional</option>
+          <option value="in_progress">Em andamento</option>
+          <option value="homologation">Homologação</option>
+          <option value="done">Concluído</option>
+          <option value="cancelled">Cancelado</option>
+        </select>
+        <select
+          value={priority}
+          onChange={(e) => {
+            setPriority(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Todas as prioridades</option>
+          <option value="urgent">Urgente</option>
+          <option value="high">Alta</option>
+          <option value="normal">Normal</option>
+          <option value="low">Baixa</option>
+        </select>
+        <button className="primary">Buscar</button>
+      </form>
+      {error && (
+        <div className="alert danger">Não foi possível concluir: {error}</div>
+      )}
+      <div className="metric-grid">
+        <Metric label="Protocolos na fila" value={total} tone="navy" />
+        <Metric label="Página atual" value={`${page}/${pages}`} tone="teal" />
+        <Metric
+          label="Atualização"
+          value={loading ? "Lendo..." : "Pronta"}
+          tone="blue"
+        />
+      </div>
+      <div className="panel table-panel">
+        <div className="table-head">
+          <strong>Fila de tratativas</strong>
+          <span>{loading ? "Consultando..." : `${total} registros`}</span>
+        </div>
+        {data.map((p) => (
+          <button
+            className="table-row table-row-button"
+            key={p.id}
+            onClick={() => open(p.id)}
+          >
+            <div>
+              <strong>
+                {p.protocol_number} · {p.title}
+              </strong>
+              <small>
+                {p.service_order_number
+                  ? `O.S. ${p.service_order_number} · `
+                  : ""}
+                {p.client_code || "Cliente não informado"} ·{" "}
+                {p.customer_name || "Sem nome"} ·{" "}
+                {p.city || "Cidade não identificada"}
+              </small>
+            </div>
+            <div>
+              <span
+                className={`status-pill ${p.status === "done" ? "success" : ""}`}
+              >
+                {p.status}
+              </span>
+              <small>
+                {p.priority} · {p.regional || "Sem regional"}
+              </small>
+            </div>
+          </button>
+        ))}
+        {!loading && !data.length && (
+          <Empty
+            title="Nenhum protocolo encontrado"
+            description="Ajuste a busca ou aguarde a sincronização das O.S. elegíveis."
+          />
+        )}
+        <div className="pagination">
+          <button
+            className="secondary"
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            Anterior
+          </button>
+          <span>
+            Página {page} de {pages}
+          </span>
+          <button
+            className="secondary"
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            Próxima
+          </button>
+        </div>
+      </div>
+      {selected && (
+        <Modal
+          title={`${selected.protocol_number} · ${selected.title}`}
+          onClose={() => setSelected(null)}
+        >
+          <div className="detail-grid">
+            <strong>O.S. de origem</strong>
+            <span>{selected.service_order_number || "Protocolo manual"}</span>
+            <strong>Cliente</strong>
+            <span>
+              {selected.client_code || "—"} · {selected.customer_name || "—"}
+            </span>
+            <strong>Local</strong>
+            <span>
+              {selected.city || "Não identificada"} ·{" "}
+              {selected.regional || "Sem regional"}
+            </span>
+            <strong>Motivo original</strong>
+            <span>
+              {selected.source_close_reason ||
+                selected.service_order_close_reason ||
+                "Não informado"}
+            </span>
+            <strong>Responsável</strong>
+            <span>{selected.assigned_name || "Não atribuído"}</span>
+            <strong>Criado em</strong>
+            <span>
+              {selected.created_at
+                ? new Date(selected.created_at).toLocaleString("pt-BR")
+                : "—"}
+            </span>
+          </div>
+          <div className="modal-form">
+            <label>
+              Status
+              <select
+                value={selected.status}
+                onChange={(e) => changeStatus(e.target.value)}
+              >
+                <option value="new">Novo</option>
+                <option value="triage">Triagem</option>
+                <option value="analysis">Em análise</option>
+                <option value="awaiting_regional">Aguardando regional</option>
+                <option value="awaiting_evidence">Aguardando evidência</option>
+                <option value="awaiting_documentation">
+                  Aguardando documentação
+                </option>
+                <option value="in_progress">Em andamento</option>
+                <option value="homologation">Homologação</option>
+                <option value="ready_for_reschedule">
+                  Pronto para reagendar
+                </option>
+                <option value="installed_confirmed">
+                  Instalação confirmada
+                </option>
+                <option value="unfeasible">Inviável</option>
+                <option value="redirected">Redirecionado</option>
+                <option value="blocked">Bloqueado</option>
+                <option value="done">Concluído</option>
+                <option value="cancelled">Cancelado</option>
+              </select>
+            </label>
+          </div>
+          <div className="evidence-section">
+            <h4>Comentários e histórico</h4>
+            <form className="modal-form" onSubmit={addComment}>
+              <textarea
+                placeholder="Registrar atualização da tratativa"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                rows="3"
+              />
+              <button className="primary" disabled={!comment.trim()}>
+                <Save size={16} />
+                Adicionar comentário
+              </button>
+            </form>
+            {selected.comments?.map((c) => (
+              <div className="evidence-item" key={c.id}>
+                <strong>{c.author_name || "Usuário"}</strong>
+                <small>{new Date(c.created_at).toLocaleString("pt-BR")}</small>
+                <p>{c.body}</p>
+              </div>
+            ))}
+            {selected.events?.map((ev) => (
+              <div className="history-line" key={ev.id}>
+                <strong>{ev.event_type}</strong>
+                <span>
+                  {ev.actor_name || "Sistema"} ·{" "}
+                  {new Date(ev.created_at).toLocaleString("pt-BR")}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+function App() {
+  const [user, setUser] = useState(undefined),
+    [current, setCurrent] = useState("dashboard"),
+    [collapsed, setCollapsed] = useState(false),
+    [globalSearch, setGlobalSearch] = useState("");
+  useEffect(() => {
+    api("/auth/me")
+      .then((r) => setUser(r.user))
+      .catch(() => setUser(null));
+    const go = (e) => setCurrent(e.detail);
+    window.addEventListener("nexo:navigate", go);
+    return () => window.removeEventListener("nexo:navigate", go);
+  }, []);
+  if (user === undefined)
+    return (
+      <div className="loading-screen">
+        <RefreshCw className="spin" />
+        Carregando NEXO...
+      </div>
+    );
+  if (!user)
+    return <Login done={() => api("/auth/me").then((r) => setUser(r.user))} />;
+  const item = [...nav, ...admin].find((x) => x[2] === current) || nav[0];
+  let content =
+    current === "dashboard" ? (
+      <PreviewDashboard />
+    ) : current === "settings" ? (
+      <SettingsPage />
+    ) : current === "regionals" ? (
+      <RegionalsPage />
+    ) : current === "cities" ? (
+      <CitiesPage />
+    ) : current === "integrations" ? (
+      <IntegrationsPage />
+    ) : current === "users" ? (
+      <UsersPage />
+    ) : current === "protocols" ? (
+      <ProtocolsPage />
+    ) : current === "service-orders-installation" ? (
+      <PreviewServiceOrdersPage operation="installation" />
+    ) : current === "service-orders-address" ? (
+      <PreviewServiceOrdersPage operation="address_change" />
+    ) : (
+      <>
+        <Header
+          title={item[0]}
+          subtitle="Organize esta etapa com segurança e rastreabilidade."
+        />
+        <div className="panel module-panel">
+          <Empty
+            title={`Nenhum dado em ${item[0].toLowerCase()}`}
+            description="Este módulo está pronto para receber dados reais do NEXO, sem dados demonstrativos."
+          />
+        </div>
+      </>
+    );
+  return (
+    <div className={`app-shell ${collapsed ? "collapsed" : ""}`}>
+      <aside className="sidebar">
+        <div className="brand">
+          <img src="/nexo-logo.png" alt="NEXO" />
+          <span>Gestão de implantação</span>
+        </div>
+        <div className="workspace">
+          <div className="ws-icon">N</div>
+          <div>
+            <b>NEXO</b>
+            <small>Operação de rede</small>
+          </div>
+          <span className="right">⌄</span>
+        </div>
+        <nav>
+          <span className="nav-label">OPERAÇÃO</span>
+          {nav.slice(0, 6).map(([l, I, id]) => (
+            <button
+              className={current === id ? "active" : ""}
+              key={id}
+              onClick={() => setCurrent(id)}
+            >
+              <I size={17} />
+              <span>{l}</span>
+            </button>
+          ))}
+          <span className="nav-label">IMPLANTAÇÃO</span>
+          {nav.slice(6).map(([l, I, id]) => (
+            <button
+              className={current === id ? "active" : ""}
+              key={id}
+              onClick={() => setCurrent(id)}
+            >
+              <I size={17} />
+              <span>{l}</span>
+            </button>
+          ))}
+          <span className="nav-label">ADMINISTRAÇÃO</span>
+          {admin.map(([l, I, id]) => (
+            <button
+              className={current === id ? "active" : ""}
+              key={id}
+              onClick={() => setCurrent(id)}
+            >
+              <I size={17} />
+              <span>{l}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <span className="dot" />
+          <div>
+            <b>HubSoft conectado</b>
+            <small>Leitura em modo somente leitura</small>
+          </div>
+        </div>
+      </aside>
+      <main className="content">
+        <header className="topbar">
+          <button
+            className="icon-button menu-toggle"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? "Abrir menu" : "Fechar menu"}
+          >
+            {collapsed ? <Menu size={19} /> : <X size={19} />}
+          </button>
+          <div className="crumb">
+            NEXO <span>/</span> <b>{item[0]}</b>
+          </div>
+          <div className="top-actions">
+            <div className="global-search">
+              <Search size={16} />
+              <input
+                aria-label="Buscar no sistema"
+                placeholder="Buscar no sistema..."
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+              />
+              <kbd>Ctrl K</kbd>
+            </div>
+            <button
+              className="icon-button notification-button"
+              aria-label="Notificações"
+            >
+              <Bell size={18} />
+              <i />
+            </button>
+            <span className="topbar-divider" />
+            <div className="topbar-user">
+              <div className="avatar">
+                {user.display_name?.slice(0, 2) || "NX"}
+              </div>
+              <div>
+                <strong>{user.display_name}</strong>
+                <small>{user.email}</small>
+              </div>
+            </div>
+            <button
+              className="icon-button"
+              aria-label="Sair"
+              onClick={async () => {
+                await api("/auth/logout", { method: "POST" });
+                setUser(null);
+              }}
+            >
+              <LogOut size={17} />
+            </button>
+          </div>
+        </header>
+        <div className="content-inner">{content}</div>
+      </main>
+    </div>
+  );
+}
+/* Preview parity override: the order screen mirrors the preview tabs, filters and modal. */
+function PreviewServiceOrdersPage({ operation }) {
+  const [data, setData] = useState([]),
+    [page, setPage] = useState(1),
+    [pages, setPages] = useState(1),
+    [total, setTotal] = useState(0),
+    [counts, setCounts] = useState({ all: 0, open: 0, done: 0, not_done: 0 }),
+    [loading, setLoading] = useState(true),
+    [selected, setSelected] = useState(null),
+    [q, setQ] = useState(""),
+    [status, setStatus] = useState(""),
+    [regional, setRegional] = useState(""),
+    [city, setCity] = useState(""),
+    [origin, setOrigin] = useState("");
+  const load = () => {
+    setLoading(true);
+    const p = new URLSearchParams({
+      operation,
+      page: String(page),
+      limit: "25",
+    });
+    if (q.trim()) p.set("q", q.trim());
+    if (status) p.set("status", status);
+    if (regional) p.set("regional", regional);
+    if (city) p.set("city", city);
+    if (origin) p.set("origin", origin);
+    api(`/service-orders?${p}`)
+      .then((r) => {
+        setData(r.data || []);
+        setPages(r.pages || 1);
+        setTotal(r.total || 0);
+        return Promise.all(
+          ["", "open", "done", "not_done"].map((s) =>
+            api(
+              `/service-orders?operation=${operation}&status=${s}&limit=1`,
+            ).then((x) => x.total || 0),
+          ),
+        );
+      })
+      .then(
+        (v) =>
+          v && setCounts({ all: v[0], open: v[1], done: v[2], not_done: v[3] }),
+      )
+      .catch(() => setData([]))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    document.title = `NEXO | ${operation === "installation" ? "Ordens de instalação" : "Mudanças de endereço"}`;
+    load();
+  }, [operation, page, status]);
+  return (
+    <>
+      <div className="pagehead">
+        <div>
+          <h1>
+            {operation === "installation"
+              ? "Ordens de instalação"
+              : "Mudanças de endereço"}
+          </h1>
+          <p>Consulta e acompanhamento das ordens de implantação.</p>
+        </div>
+        <div className="actions">
+          <button className="btn ghost" onClick={load}>
+            <RefreshCw size={15} />
+            Atualizar
+          </button>
+        </div>
+      </div>
+      <section className="card preview-orders">
+        <div className="filters preview-filter-row">
+          <label>
+            Regional
+            <select
+              value={regional}
+              onChange={(e) => setRegional(e.target.value)}
+            >
+              <option value="">Todas</option>
+            </select>
+          </label>
+          <label>
+            Cidade
+            <select value={city} onChange={(e) => setCity(e.target.value)}>
+              <option value="">Todas</option>
+            </select>
+          </label>
+          <label>
+            Situação
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Todas</option>
+              <option value="open">Em aberto</option>
+              <option value="done">Finalizadas</option>
+              <option value="not_done">Não concluídas</option>
+            </select>
+          </label>
+          <label>
+            Origem
+            <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
+              <option value="">Todas</option>
+              <option value="HubSoft">HubSoft</option>
+            </select>
+          </label>
+          <button className="btn ghost" onClick={() => setQ("")}>
+            <Search size={14} />
+            Mais filtros
+          </button>
+          <button
+            className="btn primary"
+            onClick={() => {
+              setPage(1);
+              load();
+            }}
+          >
+            Aplicar
+          </button>
+        </div>
+        <div className="preview-order-search">
+          <Search size={15} />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar por número da O.S., cliente ou cidade"
+            onKeyDown={(e) => e.key === "Enter" && load()}
+          />
+        </div>
+        <div className="tabs preview-tabs">
+          {[
+            ["", "Todas", counts.all],
+            ["open", "Em aberto", counts.open],
+            ["done", "Finalizadas", counts.done],
+            ["not_done", "Não concluídas", counts.not_done],
+          ].map(([v, l, c]) => (
+            <button
+              className={`tab ${status === v ? "active" : ""}`}
+              key={v}
+              onClick={() => {
+                setStatus(v);
+                setPage(1);
+              }}
+            >
+              {l} ({c})
+            </button>
+          ))}
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ordem / Cliente</th>
+                <th>Cidade e regional</th>
+                <th>Situação</th>
+                <th>Cadastro</th>
+                <th>Origem</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((o) => (
+                <tr
+                  className="clickable"
+                  key={o.id}
+                  onClick={() =>
+                    api(`/service-orders/${o.id}`).then((r) =>
+                      setSelected(r.data),
+                    )
+                  }
+                >
+                  <td>
+                    <b className="os-id">{o.external_id}</b>
+                    <small>{o.customer_name || "Cliente não informado"}</small>
+                  </td>
+                  <td>
+                    <b>{o.city || "Cidade não identificada"}</b>
+                    <small>{o.regional || "Sem regional"}</small>
+                  </td>
+                  <td>
+                    <span
+                      className={`tag ${["done", "completed"].includes(o.status) ? "green" : o.status === "open" ? "amber" : "blue"}`}
+                    >
+                      {o.status_label || "Pendente"}
+                    </span>
+                  </td>
+                  <td>
+                    {o.source_created_at
+                      ? new Date(o.source_created_at).toLocaleDateString(
+                          "pt-BR",
+                        )
+                      : "—"}
+                    <small>
+                      {o.source_created_at
+                        ? new Date(o.source_created_at).toLocaleTimeString(
+                            "pt-BR",
+                            { hour: "2-digit", minute: "2-digit" },
+                          )
+                        : ""}
+                    </small>
+                  </td>
+                  <td>{o.source || "HubSoft"}</td>
+                  <td>
+                    <ChevronRight size={16} />
+                  </td>
+                </tr>
+              ))}
+              {!loading && !data.length && (
+                <tr>
+                  <td colSpan="6">
+                    <Empty
+                      title="Nenhuma ordem encontrada"
+                      description="Ajuste os filtros ou aguarde a sincronização."
+                    />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="table-footer">
+          <span>
+            {loading
+              ? "Consultando..."
+              : `${total} registros · Página ${page} de ${pages}`}
+          </span>
+          <div className="pages">
+            <button
+              className="page-num"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              Anterior
+            </button>
+            <button
+              className="page-num"
+              disabled={page >= pages}
+              onClick={() => setPage(page + 1)}
+            >
+              Próxima
+            </button>
+          </div>
+        </div>
+      </section>
+      {selected && (
+        <Modal
+          title={`Ordem ${selected.external_id}`}
+          onClose={() => setSelected(null)}
+        >
+          <div className="preview-modal-status">
+            <span className="tag amber">
+              {selected.status_label || "Pendente"}
+            </span>
+          </div>
+          <div className="preview-modal-tabs">
+            <button className="active">Resumo</button>
+            <button>Histórico</button>
+            <button>Evidências</button>
+          </div>
+          <div className="detail-grid">
+            <strong>Cliente</strong>
+            <span>
+              {selected.client_code || "—"} · {selected.customer_name || "—"}
+            </span>
+            <strong>Origem</strong>
+            <span>{selected.source || "HubSoft"}</span>
+            <strong>Regional</strong>
+            <span>{selected.regional || "Não vinculada"}</span>
+            <strong>Cidade</strong>
+            <span>{selected.city || "Não identificada"}</span>
+            <strong>Situação</strong>
+            <span>{selected.status_label || "Pendente"}</span>
+            <strong>Tipo de serviço</strong>
+            <span>
+              {operation === "installation"
+                ? "Instalação"
+                : "Mudança de endereço"}
+            </span>
+            <strong>Motivo de fechamento</strong>
+            <span>{selected.close_reason || "Não finalizada"}</span>
+            <strong>Cadastro</strong>
+            <span>
+              {selected.source_created_at
+                ? new Date(selected.source_created_at).toLocaleString("pt-BR")
+                : "—"}
+            </span>
+          </div>
+          <div className="evidence-section">
+            <h4>Evidências</h4>
+            {selected.evidence?.length ? (
+              selected.evidence.map((item, i) => (
+                <div className="evidence-item" key={i}>
+                  <strong>
+                    {item.failed
+                      ? "Auditoria com falha"
+                      : "Evidência registrada"}
+                  </strong>
+                  <small>
+                    {item.closed
+                      ? new Date(item.closed).toLocaleString("pt-BR")
+                      : "Data não informada"}
+                  </small>
+                  <p>{item.evidence?.text || "Sem relato textual."}</p>
+                </div>
+              ))
+            ) : (
+              <p className="muted">
+                Nenhuma evidência encontrada para esta ordem.
+              </p>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+function AccountManager() {
+  const [data, setData] = useState([]),
+    [form, setForm] = useState(null),
+    [editing, setEditing] = useState(false);
+  const blank = {
+    email: "",
+    display_name: "",
+    password: "",
+    is_super_admin: false,
+    active: true,
+  };
+  const load = () => api("/admin/users").then((r) => setData(r.data));
+  useEffect(() => {
+    load();
+  }, []);
+  async function save(e) {
+    e.preventDefault();
+    if (editing)
+      await api(`/admin/users/${form.id}`, {
+        method: "PUT",
+        body: JSON.stringify(form),
+      });
+    else
+      await api("/admin/users", { method: "POST", body: JSON.stringify(form) });
+    setForm(null);
+    load();
+  }
+  return (
+    <section className="panel settings-card account-manager">
+      <div className="table-head">
+        <div>
+          <span className="eyebrow">CONTAS E PERMISSÕES</span>
+          <h3>Usuários do ambiente</h3>
+        </div>
+        <button
+          className="secondary"
+          onClick={() => {
+            setForm(blank);
+            setEditing(false);
+          }}
+        >
+          <UserPlus size={15} />
+          Nova conta
+        </button>
+      </div>
+      <p>Crie, edite, desative e acompanhe o MFA das contas autorizadas.</p>
+      {data.map((u) => (
+        <div className="table-row" key={u.id}>
+          <div>
+            <strong>{u.display_name}</strong>
+            <small>{u.email}</small>
+          </div>
+          <span className={u.active ? "status-pill success" : "status-pill"}>
+            {u.active ? "Ativo" : "Inativo"}
+          </span>
+          <span className="status-pill">
+            {u.totp_enrolled_at ? "MFA ativo" : "MFA pendente"}
+          </span>
+          <button
+            className="icon-button"
+            onClick={() => {
+              setForm({ ...u, password: "" });
+              setEditing(true);
+            }}
+          >
+            <Pencil size={15} />
+          </button>
+        </div>
+      ))}
+      {form && (
+        <Modal
+          title={editing ? "Editar conta" : "Criar conta"}
+          onClose={() => setForm(null)}
+        >
+          <form className="modal-form" onSubmit={save}>
+            <label>
+              Nome
+              <input
+                autoFocus
+                value={form.display_name}
+                onChange={(e) =>
+                  setForm({ ...form, display_name: e.target.value })
+                }
+                required
+              />
+            </label>
+            <label>
+              E-mail
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                required
+              />
+            </label>
+            <PasswordInput
+              label={editing ? "Nova senha (opcional)" : "Senha inicial"}
+              value={form.password}
+              onChange={(v) => setForm({ ...form, password: v })}
+            />
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={Boolean(form.active)}
+                onChange={(e) => setForm({ ...form, active: e.target.checked })}
+              />{" "}
+              Conta ativa
+            </label>
+            {!editing && (
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.is_super_admin)}
+                  onChange={(e) =>
+                    setForm({ ...form, is_super_admin: e.target.checked })
+                  }
+                />{" "}
+                Administrador geral
+              </label>
+            )}
+            <button className="primary">
+              <Save size={16} />
+              {editing ? "Salvar alterações" : "Criar conta"}
+            </button>
+          </form>
+        </Modal>
+      )}
+    </section>
+  );
+}
+function SettingsPageWithAccounts() {
+  const [settings, setSettings] = useState({
+      enabled: false,
+      allowed_domain: "",
+    }),
+    [saved, setSaved] = useState(false);
+  useEffect(() => {
+    document.title = "NEXO | Configurações";
+    api("/admin/security-settings")
+      .then((r) => setSettings(r.googleLogin))
+      .catch(() => {});
+  }, []);
+  async function save() {
+    await api("/admin/security-settings", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    });
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2500);
+  }
+  return (
+    <>
+      <Header
+        title="Configurações"
+        subtitle="Contas, autenticação e integrações do ambiente NEXO."
+      />
+      <div className="settings-grid">
+        <section className="panel settings-card">
+          <div>
+            <span className="eyebrow">AUTENTICAÇÃO</span>
+            <h3>Login com Google</h3>
+            <p>
+              Permite o login federado somente para o domínio corporativo
+              informado.
+            </p>
+          </div>
+          <label className="switch-row">
+            <input
+              type="checkbox"
+              checked={settings.enabled}
+              onChange={(e) =>
+                setSettings({ ...settings, enabled: e.target.checked })
+              }
+            />
+            <span>Autorizar login pelo Google</span>
+          </label>
+          <label>
+            Domínio permitido
+            <input
+              placeholder="empresa.com.br"
+              value={settings.allowed_domain}
+              onChange={(e) =>
+                setSettings({ ...settings, allowed_domain: e.target.value })
+              }
+            />
+          </label>
+          {saved && <div className="alert success">Configuração salva.</div>}
+          <button className="primary" onClick={save}>
+            Salvar configuração
+          </button>
+        </section>
+        <AccountManager />
+      </div>
+    </>
+  );
+}
+function PreviewDashboard() {
+  const [data, setData] = useState(null),
+    [error, setError] = useState("");
+  const load = () =>
+    api("/operations/summary?from=2024-01-01")
+      .then((r) => setData(r.data))
+      .catch((e) => setError(e.message));
+  useEffect(() => {
+    document.title = "NEXO | Visão geral";
+    load();
+  }, []);
+  const t = data?.totals || {},
+    regions = data?.byRegional || [],
+    cities = data?.byCity || [],
+    reasons = data?.byCloseReason || [],
+    closed = Number(t.completed_count || 0),
+    total = Number(t.total_count || 0),
+    other = Math.max(0, closed - Number(t.successful_count || 0)),
+    max = Math.max(1, ...regions.map((x) => Number(x.total || 0)));
+  const pct = closed
+    ? Math.round((Number(t.successful_count || 0) / closed) * 100)
+    : 0;
+  return (
+    <>
+      <div className="pagehead">
+        <div>
+          <h1>Visão geral</h1>
+          <p>Gestão de implantação de redes</p>
+        </div>
+        <div className="actions">
+          <button className="btn ghost" onClick={load}>
+            <RefreshCw size={15} />
+            Atualizar
+          </button>
+        </div>
+      </div>
+      <section className="banner">
+        <div>
+          <div className="eyebrow">NEXO</div>
+          <h2>Da demanda à conexão.</h2>
+          <p>
+            Uma visão integrada das ordens de instalação e mudanças de endereço.
+          </p>
+        </div>
+        <div className="banner-meta">
+          <div>
+            <small>Ordens finalizadas</small>
+            <b>{closed || "—"}</b>
+          </div>
+        </div>
+      </section>
+      <div className="grid kpis">
+        <PreviewMetric
+          title="Ordens carregadas"
+          value={total || "—"}
+          desc="Histórico importado do HubSoft"
+          icon={<ClipboardList />}
+          tone="blue"
+        />
+        <PreviewMetric
+          title="Finalizadas"
+          value={closed || "—"}
+          desc={
+            total
+              ? `${Math.round((closed / total) * 100)}% das ordens carregadas`
+              : "Sem dados"
+          }
+          icon={<CheckCircle2 />}
+          tone="green"
+        />
+        <PreviewMetric
+          title="Em aberto"
+          value={t.open_count ?? "—"}
+          desc="Em acompanhamento"
+          icon={<ClockIcon />}
+          tone="amber"
+        />
+        <PreviewMetric
+          title="Alertas de fechamento"
+          value={t.alerts_count ?? "—"}
+          desc="Motivos para validação"
+          icon={<ShieldCheck />}
+          tone="rose"
+        />
+      </div>
+      {error && (
+        <div className="notice warn">
+          Não foi possível ler os indicadores. Verifique a conexão com o
+          HubSoft.
+        </div>
+      )}
+      <div className="grid dashboard-row">
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>Ordens por regional</h2>
+              <p>Distribuição do histórico sincronizado</p>
+            </div>
+          </div>
+          <div className="chart-body preview-bars">
+            {regions.length ? (
+              regions.map((r) => (
+                <div className="bar-row" key={r.regional}>
+                  <span>{r.regional || "Sem regional"}</span>
+                  <div className="progress">
+                    <i
+                      style={{
+                        width: `${Math.max(3, Math.round((Number(r.total || 0) / max) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <b>{r.total}</b>
+                </div>
+              ))
+            ) : (
+              <Empty
+                title="Sem dados de regional"
+                description="Aguarde a sincronização do HubSoft."
+              />
+            )}
+          </div>
+        </section>
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>Concluídas</h2>
+              <p>{closed || 0} ordens finalizadas</p>
+            </div>
+          </div>
+          <div className="chart-body donut-wrap">
+            <div className="donut" style={{ "--donut-pct": `${pct}%` }}>
+              <div className="center">
+                <b>{pct}%</b>
+                <small>Concluídas</small>
+              </div>
+            </div>
+            <div className="chart-legend">
+              <div className="legend-row">
+                <span>
+                  <i style={{ background: "#10998b" }} />
+                  Concluídas
+                </span>
+                <b>{Number(t.successful_count || 0)}</b>
+              </div>
+              <div className="legend-row">
+                <span>
+                  <i style={{ background: "#c98331" }} />
+                  Outros fechamentos
+                </span>
+                <b>{other}</b>
+              </div>
+              <div className="legend-row">
+                <span>Total</span>
+                <b>{closed || 0}</b>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div className="grid subgrid">
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>Motivos de fechamento</h2>
+              <p>Ocorrências por motivo informado no HubSoft</p>
+            </div>
+          </div>
+          <div className="chart-body preview-bars">
+            {reasons.length ? (
+              reasons.slice(0, 6).map((r) => (
+                <div className="bar-row" key={r.close_reason}>
+                  <span>{r.close_reason || "Não informado"}</span>
+                  <div className="progress">
+                    <i
+                      style={{
+                        width: `${Math.max(3, Math.round((Number(r.total || 0) / Math.max(1, ...reasons.map((x) => Number(x.total || 0)))) * 100))}%`,
+                        background: "#c98331",
+                      }}
+                    />
+                  </div>
+                  <b>{r.total}</b>
+                </div>
+              ))
+            ) : (
+              <Empty
+                title="Nenhum fechamento registrado"
+                description="Os motivos aparecerão após a leitura das ordens finalizadas."
+              />
+            )}
+          </div>
+        </section>
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>Principais cidades</h2>
+              <p>Volume de ordens por cidade</p>
+            </div>
+          </div>
+          <div className="chart-body preview-bars">
+            {cities.slice(0, 6).map((c) => (
+              <div className="bar-row" key={`${c.city}-${c.regional}`}>
+                <span>{c.city || "Não identificada"}</span>
+                <div className="progress">
+                  <i
+                    style={{
+                      width: `${Math.max(3, Math.round((Number(c.total || 0) / Math.max(1, ...cities.map((x) => Number(x.total || 0)))) * 100))}%`,
+                      background: "#3976b9",
+                    }}
+                  />
+                </div>
+                <b>{c.total}</b>
+              </div>
+            ))}
+            {!cities.length && (
+              <Empty
+                title="Nenhuma cidade carregada"
+                description="As cidades serão vinculadas durante a sincronização."
+              />
+            )}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+function ClockIcon() {
+  return <span className="preview-icon-clock">◷</span>;
+}
+function PreviewMetric({ title, value, desc, icon, tone }) {
+  return (
+    <div className={`card metric preview-metric ${tone}`}>
+      <div className="metric-top">
+        <span>{title}</span>
+        <span className="metric-icon">{icon}</span>
+      </div>
+      <strong>{value}</strong>
+      <small>{desc}</small>
+    </div>
+  );
+}
+function PreviewServiceOrdersPageLegacy({ operation }) {
+  const [data, setData] = useState([]),
+    [page, setPage] = useState(1),
+    [pages, setPages] = useState(1),
+    [total, setTotal] = useState(0),
+    [loading, setLoading] = useState(true),
+    [selected, setSelected] = useState(null),
+    [q, setQ] = useState(""),
+    [status, setStatus] = useState("");
+  const load = () => {
+    setLoading(true);
+    const p = new URLSearchParams({
+      operation,
+      page: String(page),
+      limit: "25",
+    });
+    if (q.trim()) p.set("q", q.trim());
+    if (status) p.set("status", status);
+    api(`/service-orders?${p}`)
+      .then((r) => {
+        setData(r.data || []);
+        setPages(r.pages || 1);
+        setTotal(r.total || 0);
+      })
+      .catch(() => setData([]))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    document.title = `NEXO | ${operation === "installation" ? "Ordens de instalação" : "Mudanças de endereço"}`;
+    load();
+  }, [operation, page, status]);
+  const openCount = data.filter(
+      (x) => !["done", "completed"].includes(x.status),
+    ).length,
+    doneCount = data.filter((x) =>
+      ["done", "completed"].includes(x.status),
+    ).length;
+  return (
+    <>
+      <div className="pagehead">
+        <div>
+          <h1>
+            {operation === "installation"
+              ? "Ordens de instalação"
+              : "Mudanças de endereço"}
+          </h1>
+          <p>Consulta e acompanhamento das ordens de implantação.</p>
+        </div>
+        <div className="actions">
+          <button className="btn ghost" onClick={load}>
+            <RefreshCw size={15} />
+            Atualizar
+          </button>
+        </div>
+      </div>
+      <section className="card preview-orders">
+        <div className="filters preview-filter-row">
+          <label>
+            Regional
+            <select>
+              <option>Todas</option>
+            </select>
+          </label>
+          <label>
+            Cidade
+            <select>
+              <option>Todas</option>
+            </select>
+          </label>
+          <label>
+            Situação
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Todas</option>
+              <option value="open">Em aberto</option>
+              <option value="done">Finalizadas</option>
+            </select>
+          </label>
+          <label>
+            Buscar
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="OS, cliente ou cidade"
+            />
+          </label>
+          <button
+            className="btn primary"
+            onClick={() => {
+              setPage(1);
+              load();
+            }}
+          >
+            Aplicar
+          </button>
+        </div>
+        <div className="tabs preview-tabs">
+          {[
+            ["", "Todas"],
+            ["open", "Em aberto"],
+            ["done", "Finalizadas"],
+            ["not_done", "Não concluídas"],
+          ].map(([v, l]) => (
+            <button
+              className={`tab ${status === v ? "active" : ""}`}
+              key={v}
+              onClick={() => {
+                setStatus(v);
+                setPage(1);
+              }}
+            >
+              {l}
+              {v === "" ? ` (${total})` : ""}
+            </button>
+          ))}
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ordem / Cliente</th>
+                <th>Cidade e regional</th>
+                <th>Situação</th>
+                <th>Cadastro</th>
+                <th>Origem</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((o) => (
+                <tr
+                  className="clickable"
+                  key={o.id}
+                  onClick={() =>
+                    api(`/service-orders/${o.id}`).then((r) =>
+                      setSelected(r.data),
+                    )
+                  }
+                >
+                  <td>
+                    <b className="os-id">{o.external_id}</b>
+                    <small>{o.customer_name || "Cliente não informado"}</small>
+                  </td>
+                  <td>
+                    <b>{o.city || "Cidade não identificada"}</b>
+                    <small>{o.regional || "Sem regional"}</small>
+                  </td>
+                  <td>
+                    <span
+                      className={`tag ${["done", "completed"].includes(o.status) ? "green" : o.status === "open" ? "amber" : "blue"}`}
+                    >
+                      {o.status_label || "Pendente"}
+                    </span>
+                  </td>
+                  <td>
+                    {o.source_created_at
+                      ? new Date(o.source_created_at).toLocaleDateString(
+                          "pt-BR",
+                        )
+                      : "—"}
+                    <small>
+                      {o.source_created_at
+                        ? new Date(o.source_created_at).toLocaleTimeString(
+                            "pt-BR",
+                            { hour: "2-digit", minute: "2-digit" },
+                          )
+                        : ""}
+                    </small>
+                  </td>
+                  <td>HubSoft</td>
+                  <td>
+                    <ChevronRight size={16} />
+                  </td>
+                </tr>
+              ))}
+              {!loading && !data.length && (
+                <tr>
+                  <td colSpan="6">
+                    <Empty
+                      title="Nenhuma ordem encontrada"
+                      description="Ajuste os filtros ou aguarde a sincronização."
+                    />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="table-footer">
+          <span>
+            {loading
+              ? "Consultando..."
+              : `${total} registros · Página ${page} de ${pages}`}
+          </span>
+          <div className="pages">
+            <button
+              className="page-num"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              Anterior
+            </button>
+            <button
+              className="page-num"
+              disabled={page >= pages}
+              onClick={() => setPage(page + 1)}
+            >
+              Próxima
+            </button>
+          </div>
+        </div>
+      </section>
+      {selected && (
+        <Modal
+          title={`Ordem ${selected.external_id}`}
+          onClose={() => setSelected(null)}
+        >
+          <div className="preview-modal-tabs">
+            <button className="active">Resumo</button>
+            <button>Histórico</button>
+            <button>Evidências</button>
+          </div>
+          <div className="detail-grid">
+            <strong>Cliente</strong>
+            <span>
+              {selected.client_code || "—"} · {selected.customer_name || "—"}
+            </span>
+            <strong>Regional</strong>
+            <span>{selected.regional || "Não vinculada"}</span>
+            <strong>Cidade</strong>
+            <span>{selected.city || "Não identificada"}</span>
+            <strong>Situação</strong>
+            <span>{selected.status_label || "Pendente"}</span>
+            <strong>Tipo de serviço</strong>
+            <span>
+              {operation === "installation"
+                ? "Instalação"
+                : "Mudança de endereço"}
+            </span>
+            <strong>Motivo de fechamento</strong>
+            <span>{selected.close_reason || "Não finalizada"}</span>
+            <strong>Cadastro</strong>
+            <span>
+              {selected.source_created_at
+                ? new Date(selected.source_created_at).toLocaleString("pt-BR")
+                : "—"}
+            </span>
+          </div>
+          <div className="evidence-section">
+            <h4>Evidências e auditoria</h4>
+            {selected.evidence?.length ? (
+              selected.evidence.map((item, i) => (
+                <div className="evidence-item" key={i}>
+                  <strong>
+                    {item.failed
+                      ? "Auditoria com falha"
+                      : "Evidência registrada"}
+                  </strong>
+                  <small>
+                    {item.closed
+                      ? new Date(item.closed).toLocaleString("pt-BR")
+                      : "Data não informada"}
+                  </small>
+                  <p>{item.evidence?.text || "Sem relato textual."}</p>
+                </div>
+              ))
+            ) : (
+              <p className="muted">
+                Nenhuma evidência encontrada para esta ordem.
+              </p>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+function IntegrationsPage() {
+  const [data, setData] = useState([]),
+    [open, setOpen] = useState(false),
+    [form, setForm] = useState({
+      name: "HubSoft Sempre",
+      base_url: "https://api.hubsoft.com.br",
+      username: "",
+      password: "",
+      client_id: "",
+      client_secret: "",
+      initial_sync_from: "2020-01-01T00:00",
+      enabled: false,
+    }),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
+  const load = () =>
+    api("/integrations/hubsoft/settings").then((r) => setData(r.data));
+  useEffect(() => {
+    document.title = "NEXO | Integrações";
+    load();
+  }, []);
+  async function create(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      const r = await api("/integrations/hubsoft", {
+        method: "POST",
+        body: JSON.stringify({
+          name: form.name,
+          base_url: form.base_url,
+          enabled: form.enabled,
+          initial_sync_from: form.initial_sync_from,
+          credentials: {
+            username: form.username,
+            password: form.password,
+            client_id: form.client_id,
+            client_secret: form.client_secret,
+          },
+        }),
+      });
+      await api(`/integrations/hubsoft/${r.data.id}/discover`, {
+        method: "POST",
+      });
+      setOpen(false);
+      setMessage("Conexão criada. Os tipos de O.S. foram descobertos.");
+      load();
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function sync(c, mode) {
+    setBusy(true);
+    try {
+      const r = await api(`/integrations/hubsoft/${c.id}/sync`, {
+        method: "POST",
+        body: JSON.stringify({
+          mode,
+          from:
+            mode === "initial"
+              ? c.initial_sync_from || "2020-01-01T00:00"
+              : undefined,
+        }),
+      });
+      setMessage(`${r.data.imported} O.S. importadas.`);
+      load();
+    } catch (e) {
+      setMessage(`Falha na sincronização: ${e.message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Header
+        title="Integrações"
+        subtitle="Conecte o HubSoft em modo somente leitura para carregar O.S., cidades, regionais e responsáveis."
+        action={
+          <button className="primary" onClick={() => setOpen(true)}>
+            <Plus size={17} />
+            Nova conexão
+          </button>
+        }
+      />
+      {message && <div className="alert success">{message}</div>}
+      <div className="panel table-panel">
+        {data.map((c) => (
+          <div className="table-row" key={c.id}>
+            <div>
+              <strong>{c.name}</strong>
+              <small>
+                {c.base_url} ·{" "}
+                {c.read_only ? "Somente leitura" : "Verifique as permissões"} ·{" "}
+                {c.last_sync_status || "Ainda não sincronizada"}
+              </small>
+            </div>
+            <span className={c.enabled ? "status-pill success" : "status-pill"}>
+              {c.enabled ? "Ativa" : "Pausada"}
+            </span>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => sync(c, "initial")}
+            >
+              <RefreshCw size={15} />
+              Carga inicial
+            </button>
+            <button
+              className="icon-button"
+              disabled={busy}
+              onClick={() => sync(c, "incremental")}
+            >
+              <RefreshCw size={15} />
+            </button>
+          </div>
+        ))}
+        {!data.length && (
+          <Empty
+            title="Nenhuma integração"
+            description="Cadastre a conexão HubSoft para iniciar a leitura histórica e incremental."
+          />
+        )}
+      </div>
+      {open && (
+        <Modal title="Conectar HubSoft" onClose={() => setOpen(false)}>
+          <form className="modal-form" onSubmit={create}>
+            <label>
+              Nome da conexão
+              <input
+                autoFocus
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                required
+              />
+            </label>
+            <label>
+              Domínio da API
+              <input
+                value={form.base_url}
+                onChange={(e) => setForm({ ...form, base_url: e.target.value })}
+                required
+              />
+            </label>
+            <label>
+              Usuário
+              <input
+                value={form.username}
+                onChange={(e) => setForm({ ...form, username: e.target.value })}
+              />
+            </label>
+            <PasswordInput
+              label="Senha"
+              value={form.password}
+              onChange={(v) => setForm({ ...form, password: v })}
+            />
+            <label>
+              Client ID
+              <input
+                value={form.client_id}
+                onChange={(e) =>
+                  setForm({ ...form, client_id: e.target.value })
+                }
+              />
+            </label>
+            <PasswordInput
+              label="Client Secret"
+              value={form.client_secret}
+              onChange={(v) => setForm({ ...form, client_secret: v })}
+            />
+            <label>
+              Início da carga histórica
+              <input
+                type="datetime-local"
+                value={form.initial_sync_from}
+                onChange={(e) =>
+                  setForm({ ...form, initial_sync_from: e.target.value })
+                }
+              />
+            </label>
+            <button className="primary" disabled={busy}>
+              <Save size={16} />
+              {busy
+                ? "Validando conexão..."
+                : "Salvar e descobrir tipos de O.S."}
+            </button>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+function SettingsHub() {
+  const [section, setSection] = useState("overview"),
+    [settings, setSettings] = useState({ enabled: false, allowed_domain: "" }),
+    [saved, setSaved] = useState(false);
+  useEffect(() => {
+    document.title = "NEXO | Configurações";
+    api("/admin/security-settings")
+      .then((r) => setSettings(r.googleLogin))
+      .catch(() => {});
+  }, []);
+  async function save() {
+    await api("/admin/security-settings", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    });
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2500);
+  }
+  const tabs = [
+    ["overview", "Visão geral"],
+    ["regionals", "Regionais"],
+    ["cities", "Cidades"],
+    ["integrations", "Integrações"],
+    ["accounts", "Contas e permissões"],
+  ];
+  return (
+    <>
+      <Header
+        title="Configurações"
+        subtitle="Contas, estrutura operacional e integrações do ambiente NEXO."
+      />
+      <div className="settings-nav">
+        {tabs.map(([id, label]) => (
+          <button
+            key={id}
+            className={section === id ? "active" : ""}
+            onClick={() => setSection(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {section === "regionals" && <RegionalsPage />}
+      {section === "cities" && <CitiesPage />}
+      {section === "integrations" && <IntegrationsPage />}
+      {section === "accounts" && <AccountManager />}
+      {section === "overview" && (
+        <div className="settings-grid">
+          <section className="panel settings-card">
+            <div>
+              <span className="eyebrow">AUTENTICAÇÃO</span>
+              <h3>Login com Google</h3>
+              <p>
+                Permite o login federado somente para o domínio corporativo
+                informado.
+              </p>
+            </div>
+            <label className="switch-row">
+              <input
+                type="checkbox"
+                checked={settings.enabled}
+                onChange={(e) =>
+                  setSettings({ ...settings, enabled: e.target.checked })
+                }
+              />
+              <span>Autorizar login pelo Google</span>
+            </label>
+            <label>
+              Domínio permitido
+              <input
+                placeholder="empresa.com.br"
+                value={settings.allowed_domain}
+                onChange={(e) =>
+                  setSettings({ ...settings, allowed_domain: e.target.value })
+                }
+              />
+            </label>
+            {saved && <div className="alert success">Configuração salva.</div>}
+            <button className="primary" onClick={save}>
+              Salvar configuração
+            </button>
+          </section>
+          <section className="panel settings-card">
+            <span className="eyebrow">ESTRUTURA OPERACIONAL</span>
+            <h3>Regionais, cidades e integrações</h3>
+            <p>
+              Centralize a configuração da operação. As cidades são vinculadas a
+              uma regional e o HubSoft define os tipos de O.S. lidos.
+            </p>
+            <button
+              className="secondary"
+              onClick={() => setSection("regionals")}
+            >
+              <Map size={16} />
+              Gerenciar estrutura
+            </button>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+function Dashboard() {
+  const [data, setData] = useState(null),
+    [error, setError] = useState("");
+  const load = () =>
+    api("/operations/summary?from=2024-01-01")
+      .then((r) => setData(r.data))
+      .catch((e) => setError(e.message));
+  useEffect(() => {
+    document.title = "NEXO | Visão geral";
+    load();
+  }, []);
+  const totals = data?.totals || {},
+    regions = data?.byRegional || [],
+    cities = data?.byCity || [],
+    reasons = data?.byCloseReason || [];
+  const maxRegion = Math.max(1, ...regions.map((x) => Number(x.total || 0))),
+    maxReason = Math.max(1, ...reasons.map((x) => Number(x.total || 0))),
+    closed = Number(totals.completed_count || 0);
+  return (
+    <>
+      <Header
+        title="Visão geral"
+        subtitle="Ordens do HubSoft desde 2024, separadas por situação e motivo de fechamento."
+        action={
+          <button className="secondary" onClick={load}>
+            <RefreshCw size={16} />
+            Atualizar
+          </button>
+        }
+      />
+      <div className="hero-strip">
+        <div>
+          <span className="eyebrow">HUBSOFT · HISTÓRICO DESDE 2024</span>
+          <h2>Instalações e mudanças de endereço.</h2>
+          <p>
+            Ordens abertas permanecem em tratativa; ordens encerradas são
+            separadas pelo motivo informado no HubSoft.
+          </p>
+        </div>
+        <div className="hero-stat">
+          <Activity size={20} />
+          <strong>{closed || "—"}</strong>
+          <span>O.S. finalizadas no período</span>
+        </div>
+      </div>
+      <div className="metric-grid">
+        <Metric
+          label="O.S. carregadas"
+          value={totals.total_count ?? "—"}
+          tone="navy"
+        />
+        <Metric
+          label="O.S. finalizadas"
+          value={totals.completed_count ?? "—"}
+          tone="teal"
+        />
+        <Metric
+          label="Alertas de fechamento"
+          value={totals.alerts_count ?? "—"}
+          tone="blue"
+        />
+        <Metric
+          label="O.S. abertas"
+          value={totals.open_count ?? "—"}
+          tone="orange"
+        />
+      </div>
+      {error && (
+        <div className="alert warning">
+          Não foi possível ler os indicadores. Verifique a sincronização
+          HubSoft.
+        </div>
+      )}
+      <section className="section-grid">
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">DISTRIBUIÇÃO</span>
+              <h3>O.S. por regional</h3>
+            </div>
+            <span className="muted">Atualização automática a cada 30 min</span>
+          </div>
+          {regions.length ? (
+            regions.map((r) => (
+              <div className="chart-row" key={r.regional}>
+                <div>
+                  <strong>{r.regional}</strong>
+                  <small>
+                    {r.completed} finalizadas · {r.alerts} alertas
+                  </small>
+                </div>
+                <div className="chart-track">
+                  <span
+                    style={{
+                      width: `${Math.max(4, Math.round((Number(r.total || 0) / maxRegion) * 100))}%`,
+                    }}
+                  />
+                </div>
+                <b>{r.total}</b>
+              </div>
+            ))
+          ) : (
+            <Empty
+              title="Sem dados de regional"
+              description="A associação cidade-regional será aplicada na sincronização."
+            />
+          )}
+        </div>
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <span className="eyebrow">FECHAMENTOS</span>
+              <h3>Motivos de fechamento</h3>
+            </div>
+            <span className="muted">{closed} O.S. finalizadas</span>
+          </div>
+          {reasons.length ? (
+            reasons.map((r) => {
+              const pct = closed
+                ? Math.round((Number(r.total || 0) / closed) * 100)
+                : 0;
+              return (
+                <div className="chart-row reason-row" key={r.close_reason}>
+                  <div>
+                    <strong>{r.close_reason}</strong>
+                    <small>
+                      {r.installation} instalações · {r.address_change} mudanças
+                      · {pct}% do total
+                    </small>
+                  </div>
+                  <div className="chart-track reason-track">
+                    <span
+                      style={{
+                        width: `${Math.max(4, Math.round((Number(r.total || 0) / maxReason) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                  <b>{r.total}</b>
+                </div>
+              );
+            })
+          ) : (
+            <Empty
+              title="Nenhum fechamento registrado"
+              description="Os motivos aparecem após a leitura das O.S. encerradas."
+            />
+          )}
+        </div>
+      </section>
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <span className="eyebrow">RANKING</span>
+            <h3>Principais cidades</h3>
+          </div>
+          <span className="muted">Volume total de O.S.</span>
+        </div>
+        <div className="city-grid">
+          {cities.slice(0, 10).map((c, i) => (
+            <div className="city-card" key={`${c.city}-${c.regional}`}>
+              <span>{String(i + 1).padStart(2, "0")}</span>
+              <div>
+                <strong>{c.city}</strong>
+                <small>{c.regional}</small>
+              </div>
+              <b>{c.total}</b>
+            </div>
+          ))}
+          {!cities.length && (
+            <Empty
+              title="Nenhuma cidade carregada"
+              description="As cidades aparecem automaticamente a partir do HubSoft."
+            />
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
