@@ -1,6 +1,14 @@
+import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 
 export function Dialog({ title, subtitle, onClose, children, footer, small = false }) {
+  const closeRef = useRef(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKeyDown = (event) => event.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
   return (
     <div
       className="modal-backdrop"
@@ -17,7 +25,7 @@ export function Dialog({ title, subtitle, onClose, children, footer, small = fal
             <h2>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button className="icon-btn" type="button" aria-label="Fechar" onClick={onClose}>
+          <button ref={closeRef} className="icon-btn" type="button" aria-label="Fechar" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
