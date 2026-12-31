@@ -35,6 +35,7 @@ import "./tokens.css";
 import "./styles.css";
 import "./preview-reference.css";
 import { Dialog } from "./components/Dialog.jsx";
+import { ProtocolsPageV2, RequestsPageV2, CommunicationPageV2 } from "./pages/OperationalPages.jsx";
 import {
   AdminRegionalsPageV2,
   AdminCitiesPage,
@@ -59,7 +60,7 @@ const nav = [
   ["Capacidade", BarChart3, "capacity"],
   ["Relatórios", BarChart3, "reports"],
 ];
-const admin = [["Configurações", Settings, "settings"], ["Design system", Boxes, "design-system"]];
+const admin = [["Configurações", Settings, "settings"]];
 async function api(path, o = {}) {
   const r = await fetch(`/api${path}`, {
     credentials: "include",
@@ -356,12 +357,12 @@ function Header({ title, subtitle, action }) {
   );
 }
 function ProtocolsWorkspacePage() {
-  const [data, setData] = useState([]), [q, setQ] = useState(""), [view, setView] = useState("kanban"), [open, setOpen] = useState(false), [selected, setSelected] = useState(null), [form, setForm] = useState({ title: "", description: "", priority: "normal" }), [error, setError] = useState("");
-  const load = () => api(`/protocols?limit=100${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`).then((r) => setData(r.data || [])).catch((e) => setError(e.message));
+  const [data, setData] = useState([]), [q, setQ] = useState(""), [view, setView] = useState("kanban"), [open, setOpen] = useState(false), [selected, setSelected] = useState(null), [detailTab, setDetailTab] = useState("summary"), [comment, setComment] = useState(""), [form, setForm] = useState({ title: "", description: "", priority: "normal", operation_type: "", demand_type: "", client_code: "", customer_name: "", responsible_area: "", team_name: "", sla_due_at: "" }), [error, setError] = useState("");
+  const load = () => api(`/protocols?all=1${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`).then((r) => setData(r.data || [])).catch((e) => setError(e.message));
   useEffect(() => { document.title = "NEXO | Protocolos"; load(); }, []);
-  const groups = [["new", "Novas demandas"], ["triage", "Em análise"], ["in_progress", "Em execução"], ["done", "Liberados"]];
+  const groups = [["new", "Novas demandas"], ["triage", "Em análise"], ["in_progress", "Em execução"], ["done", "Liberados"], ["blocked", "Bloqueados"], ["unfeasible", "Inviáveis"], ["cancelled", "Cancelados"]];
   const save = async (event) => { event.preventDefault(); try { await api("/protocols", { method: "POST", body: JSON.stringify(form) }); setOpen(false); setForm({ title: "", description: "", priority: "normal" }); load(); } catch (e) { setError(e.message); } };
-  const card = (item) => <button className="ticket" key={item.id} type="button" onClick={() => api(`/protocols/${item.id}`).then((r) => setSelected(r.data))}><div><strong>{item.protocol_number}</strong><span>{item.title}</span></div><small>{item.regional || "Sem regional"} · {item.priority || "Prioridade não informada"}</small></button>;
+  const card = (item) => <button className="ticket" key={item.id} type="button" onClick={() => { setDetailTab("summary"); api(`/protocols/${item.id}`).then((r) => setSelected(r.data)); }}><div><strong>{item.protocol_number}</strong><span>{item.title}</span></div><small>{item.city || "Cidade não informada"} · {item.regional || "Sem regional"} · {item.priority || "Prioridade não informada"}</small></button>;
   return <><div className="pagehead"><div><h1>Protocolos</h1><p>Demandas, responsáveis, comentários e SLA da operação.</p></div><div className="actions"><button className="btn primary" onClick={() => setOpen(true)}><Plus size={15}/>Novo protocolo</button><button className={`btn ${view === "kanban" ? "primary" : ""}`} onClick={() => setView("kanban")}>Kanban</button><button className={`btn ${view === "table" ? "primary" : ""}`} onClick={() => setView("table")}>Tabela</button><button className="btn" onClick={load}><RefreshCw size={15}/>Atualizar</button></div></div><div className="grid kpis"><PreviewMetric title="Total" value={data.length} desc="Protocolos carregados" icon={<ClipboardList/>} tone="blue"/><PreviewMetric title="Novos" value={data.filter((item) => ["new", "open"].includes(item.status)).length} desc="Aguardando triagem" icon={<ClockIcon/>} tone="amber"/><PreviewMetric title="Em execução" value={data.filter((item) => item.status === "in_progress").length} desc="Em acompanhamento" icon={<Activity/>} tone="green"/><PreviewMetric title="Alta prioridade" value={data.filter((item) => ["high", "urgent"].includes(item.priority)).length} desc="Requerem atenção" icon={<ShieldCheck/>} tone="rose"/></div><section className="card"><div className="filters"><div className="input-wrap"><Search size={15}/><input placeholder="Buscar protocolo, cliente ou O.S." value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && load()}/></div><button className="btn" onClick={() => { setQ(""); load(); }}>Limpar filtros</button></div></section>{error && <div className="notice warn">Não foi possível carregar os protocolos.</div>}{view === "kanban" ? <div className="board">{groups.map(([status, title]) => <section className="column" key={status}><div className="column-head"><h2>{title}</h2><span>{data.filter((item) => item.status === status || (status === "new" && item.status === "open")).length}</span></div><div className="column-body">{data.filter((item) => item.status === status || (status === "new" && item.status === "open")).map(card)}{!data.some((item) => item.status === status) && <div className="empty compact"><p>Nenhum protocolo nesta etapa.</p></div>}</div></section>)}</div> : <section className="card"><div className="table-wrap"><table><thead><tr><th>Protocolo</th><th>Regional</th><th>Situação</th><th>Prioridade</th><th>Atualizado</th></tr></thead><tbody>{data.map((item) => <tr className="clickable" key={item.id} onClick={() => api(`/protocols/${item.id}`).then((r) => setSelected(r.data))}><td><b className="os-id">{item.protocol_number}</b><small>{item.title}</small></td><td>{item.regional || "Sem regional"}</td><td>{item.status}</td><td>{item.priority}</td><td>{item.updated_at ? new Date(item.updated_at).toLocaleString("pt-BR") : "—"}</td></tr>)}</tbody></table></div></section>}{open && <Dialog title="Novo protocolo" subtitle="Registre a demanda e defina sua prioridade." onClose={() => setOpen(false)}><form className="form-grid" onSubmit={save}><label className="field span2"><span>Título</span><input autoFocus required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}/></label><label className="field"><span>Prioridade</span><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option value="low">Baixa</option><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></label><label className="field span2"><span>Descrição</span><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}/></label><div className="dialog-footer span2"><button className="btn" type="button" onClick={() => setOpen(false)}>Cancelar</button><button className="btn primary" type="submit"><Save size={15}/>Criar protocolo</button></div></form></Dialog>}{selected && <Dialog title={`Protocolo ${selected.protocol_number}`} subtitle={selected.title} onClose={() => setSelected(null)}><div className="modal-tabs"><button className="active">Resumo</button><button>Histórico</button><button>Comentários</button></div><div className="detail-grid"><DetailField label="Situação">{selected.status}</DetailField><DetailField label="Prioridade">{selected.priority}</DetailField><DetailField label="Regional">{selected.regional || "Não vinculada"}</DetailField><DetailField label="SLA">{selected.sla_due_at ? new Date(selected.sla_due_at).toLocaleString("pt-BR") : "Não definido"}</DetailField></div><div className="timeline">{selected.events?.map((event) => <div className="timeline-item" key={event.id}><b>{event.event_type}</b><small>{event.actor_name || "Sistema"} · {new Date(event.created_at).toLocaleString("pt-BR")}</small></div>)}</div></Dialog>}</>;
 }
 function ProjectsPage() {
@@ -1579,8 +1580,6 @@ function App() {
       <AccountPage user={user} onUpdated={setUser} />
     ) : current === "settings" ? (
       <SettingsPage />
-    ) : current === "design-system" ? (
-      <DesignSystemPage />
     ) : current === "regionals" ? (
       <RegionalsPage />
     ) : current === "cities" ? (
@@ -1590,7 +1589,7 @@ function App() {
     ) : current === "users" ? (
       <UsersPage />
     ) : current === "protocols" ? (
-      <ProtocolsWorkspacePage />
+      <ProtocolsPageV2 />
     ) : current === "service-orders-installation" ? (
       <PreviewServiceOrdersPage operation="installation" />
     ) : current === "service-orders-address" ? (
@@ -1598,9 +1597,9 @@ function App() {
     ) : current === "projects" ? (
       <ProjectsPage />
     ) : current === "communication" ? (
-      <CommunicationPage />
+      <CommunicationPageV2 />
     ) : current === "requests" ? (
-      <RequestsPage />
+      <RequestsPageV2 />
     ) : current === "activities" ? (
       <ActivitiesPage />
     ) : current === "quality" ? (
