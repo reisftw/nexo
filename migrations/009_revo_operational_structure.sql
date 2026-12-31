@@ -1,5 +1,7 @@
 -- REVO is an operational read-only source. NEXO owns these imported copies.
 ALTER TABLE regionals ADD COLUMN IF NOT EXISTS source_id text;
+ALTER TABLE regionals ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE regionals ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE regionals ADD COLUMN IF NOT EXISTS source_system text NOT NULL DEFAULT 'local';
 ALTER TABLE regionals ADD COLUMN IF NOT EXISTS state_code text NOT NULL DEFAULT '';
 ALTER TABLE regionals ADD COLUMN IF NOT EXISTS source_updated_at timestamptz;
