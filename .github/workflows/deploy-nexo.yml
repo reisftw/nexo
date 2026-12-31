@@ -55,6 +55,11 @@ jobs:
           sudo -u postgres pg_dump --format=custom "$db_name" > "/opt/nexo/backups/pre-$sha.dump"
           find /opt/nexo/backups -type f -name 'pre-*.dump' -printf '%T@ %p\n' | sort -nr | tail -n +4 | cut -d' ' -f2- | xargs -r rm -f
           sudo -u postgres env DATABASE_URL="postgresql://postgres@/$db_name?host=%2Fvar%2Frun%2Fpostgresql" npm run migrate >/tmp/nexo-migrate-$sha.log 2>&1
+          set -a
+          . /opt/nexo/shared/nexo.env
+          set +a
+          test -n "${RETIRADAS_DATABASE_URL:-}" || { echo "RETIRADAS_DATABASE_URL is required for the read-only REVO import"; exit 1; }
+          sudo -u nexo env DATABASE_URL="$DATABASE_URL" RETIRADAS_DATABASE_URL="$RETIRADAS_DATABASE_URL" node "$release/src/scripts/syncRevoStructure.js" >/tmp/nexo-revo-sync-$sha.log 2>&1
           chown -R nexo:nexo "$release"
           chmod -R a+rX "$release"
           ln -sfn "$release" /opt/nexo/current

@@ -40,9 +40,9 @@ import {
   AdminCitiesPage,
   AdminAccountManager,
   AdminRolesPage,
-  AdminSettingsHub,
+  AdminSettingsHubWithSync,
 } from "./adminPages.jsx";
-SettingsPage = AdminSettingsHub;
+SettingsPage = AdminSettingsHubWithSync;
 RegionalsPage = AdminRegionalsPageV2;
 CitiesPage = AdminCitiesPage;
 AccountManager = AdminAccountManager;
