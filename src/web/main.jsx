@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import "./tokens.css";
 import "./styles.css";
+import "./preview-reference.css";
 import {
   AdminRegionalsPageV2,
   AdminCitiesPage,
@@ -1545,8 +1546,8 @@ function App() {
       />
     );
   return (
-    <div className={`app-shell ${collapsed ? "collapsed" : ""}`}>
-      <aside className="sidebar">
+    <div className={`app ${collapsed ? "collapsed" : ""}`}>
+      <aside>
         <div className="brand">
           <img src="/nexo-logo.png" alt="NEXO" />
           <span>Gestão de implantação</span>
@@ -1602,10 +1603,10 @@ function App() {
           </div>
         </div>
       </aside>
-      <main className="content">
+      <div className="work">
         <header className="topbar">
           <button
-            className="icon-button menu-toggle"
+             className="icon-btn mobile-toggle icon-button menu-toggle"
             onClick={() => setCollapsed(!collapsed)}
             aria-label={collapsed ? "Abrir menu" : "Fechar menu"}
           >
@@ -1615,7 +1616,7 @@ function App() {
             NEXO <span>/</span> <b>{item[0]}</b>
           </div>
           <div className="top-actions">
-            <div className="global-search">
+             <div className="search-trigger global-search">
               <Search size={16} />
               <input
                 aria-label="Buscar no sistema"
@@ -1626,14 +1627,14 @@ function App() {
               <kbd>Ctrl K</kbd>
             </div>
             <button
-              className="icon-button notification-button"
+               className="icon-btn icon-button notification-button"
               aria-label="Notificações"
             >
               <Bell size={18} />
               <i />
             </button>
             <span className="topbar-divider" />
-            <div className="topbar-user">
+             <div className="profile topbar-user">
               <div className="avatar">
                 {user.display_name?.slice(0, 2) || "NX"}
               </div>
@@ -1643,7 +1644,7 @@ function App() {
               </div>
             </div>
             <button
-              className="icon-button"
+               className="icon-btn icon-button"
               aria-label="Sair"
               onClick={async () => {
                 await api("/auth/logout", { method: "POST" });
@@ -1654,8 +1655,8 @@ function App() {
             </button>
           </div>
         </header>
-        <div className="content-inner">{content}</div>
-      </main>
+        <main>{content}</main>
+      </div>
     </div>
   );
 }
