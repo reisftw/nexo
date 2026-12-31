@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 export function Dialog({ title, subtitle, onClose, children, footer, small = false }) {
   const closeRef = useRef(null);
   useEffect(() => {
+    const previousFocus = document.activeElement;
     closeRef.current?.focus();
     const onKeyDown = (event) => event.key === "Escape" && onClose();
     const previousOverflow = document.body.style.overflow;
@@ -12,6 +13,7 @@ export function Dialog({ title, subtitle, onClose, children, footer, small = fal
     return () => {
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
+      previousFocus?.focus?.();
     };
   }, []);
   return (

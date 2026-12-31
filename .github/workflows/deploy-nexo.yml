@@ -51,6 +51,9 @@ jobs:
           db_url="$(grep '^DATABASE_URL=' /opt/nexo/shared/nexo.env | cut -d= -f2-)"
           db_name="${db_url##*/}"
           db_name="${db_name%%\?*}"
+          install -d -m 750 /opt/nexo/backups
+          sudo -u postgres pg_dump --format=custom "$db_name" > "/opt/nexo/backups/pre-$sha.dump"
+          find /opt/nexo/backups -type f -name 'pre-*.dump' -printf '%T@ %p\n' | sort -nr | tail -n +4 | cut -d' ' -f2- | xargs -r rm -f
           sudo -u postgres env DATABASE_URL="postgresql://postgres@/$db_name?host=%2Fvar%2Frun%2Fpostgresql" npm run migrate >/tmp/nexo-migrate-$sha.log 2>&1
           chown -R nexo:nexo "$release"
           chmod -R a+rX "$release"

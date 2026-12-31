@@ -432,6 +432,13 @@ function GlobalSearch({ onNavigate }) {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
+  useEffect(() => {
+    const close = (event) => event.key === "Escape" && setSidebarOpen(false);
+    const previousOverflow = document.body.style.overflow;
+    if (sidebarOpen) document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", close);
+    return () => { window.removeEventListener("keydown", close); document.body.style.overflow = previousOverflow; };
+  }, [sidebarOpen]);
   return <>
     <button className="search-trigger global-search" type="button" onClick={() => setOpen(true)}><Search size={16}/><span>Buscar no NEXO...</span><kbd>Ctrl K</kbd></button>
     {open && <Dialog title="Buscar no NEXO" subtitle="Pesquise módulos e registros autorizados." onClose={() => setOpen(false)} small><div className="input-wrap"><Search size={15}/><input autoFocus value={q} onChange={(event) => setQ(event.target.value)} placeholder="Pesquisar módulos, ordens, clientes ou protocolos"/></div><div className="search-results">{q.trim().length < 2 && results.map(({ label, Icon, id }) => <button key={id} type="button" onClick={() => { onNavigate(id); setOpen(false); }}><Icon size={17}/><span>{label}</span><ChevronRight size={15}/></button>)}{q.trim().length >= 2 && searching && <div className="empty compact"><p>Buscando registros...</p></div>}{q.trim().length >= 2 && !searching && records.map((item, index) => <button key={`${item.id}-${item.label}-${index}`} type="button" onClick={() => { if (item.filters) localStorage.setItem("nexo-order-filters", JSON.stringify(item.filters)); onNavigate(item.id); setOpen(false); }}><Search size={17}/><span><b>{item.label}</b><small>{item.sub}</small></span><ChevronRight size={15}/></button>)}{q.trim().length >= 2 && !searching && !records.length && <div className="empty compact"><p>Nenhum registro encontrado.</p></div>}</div></Dialog>}
@@ -440,6 +447,13 @@ function GlobalSearch({ onNavigate }) {
 function ProfileMenu({ user, onNavigate, onLogout }) {
   const [open, setOpen] = useState(false);
   const initials = (user.display_name || "NX").split(/\s+/).slice(0, 2).map((item) => item[0]).join("").toUpperCase();
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event) => { if (!event.target.closest?.(".profile-wrap") || event.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
   return <div className="profile-wrap"><button className="profile profile-trigger" type="button" onClick={() => setOpen(!open)}><div className="avatar">{initials}</div><div><strong>{user.display_name}</strong><small>{user.role_name || (user.is_super_admin ? "Administrador" : "Operação")}</small></div><span>⌄</span></button>{open && <div className="profile-menu"><div className="profile-menu-head"><b>{user.display_name}</b><small>{user.email}</small></div><button type="button" onClick={() => { onNavigate("account"); setOpen(false); }}><Users size={16}/>Minha conta</button><button type="button" onClick={() => { onNavigate("settings"); setOpen(false); }}><ShieldCheck size={16}/>Segurança da conta</button><button type="button" onClick={onLogout}><LogOut size={16}/>Sair</button></div>}</div>;
 }
 function NotificationDrawer({ user }) {
@@ -1597,6 +1611,7 @@ function App() {
     );
   return (
     <div className="app">
+      {sidebarOpen && <button className="sidebar-backdrop" type="button" aria-label="Fechar menu" onClick={() => setSidebarOpen(false)} />}
       <aside id="sidebar" className={sidebarOpen ? "open" : ""}>
         <div className="brand">
           <img src="/nexo-logo.png" alt="NEXO" />
@@ -2225,11 +2240,14 @@ function SettingsPageWithAccounts() {
     </>
   );
 }
+function saoPauloDate(offsetDays = 0) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() + offsetDays * 86400000));
+}
 function PreviewDashboard() {
   const [data, setData] = useState(null),
     [error, setError] = useState(""),
     [periodOpen, setPeriodOpen] = useState(false),
-    [period, setPeriod] = useState({ key: "history", label: "Histórico desde 2024", from: "2024-01-01", to: new Date().toISOString().slice(0, 10) });
+    [period, setPeriod] = useState({ key: "history", label: "Histórico desde 2024", from: "2024-01-01", to: saoPauloDate() });
   const load = (selectedPeriod = period) =>
     api(`/operations/summary?from=${encodeURIComponent(selectedPeriod.from)}&to=${encodeURIComponent(selectedPeriod.to.length === 10 ? `${selectedPeriod.to}T23:59:59.999Z` : selectedPeriod.to)}`)
       .then((r) => setData(r.data))
