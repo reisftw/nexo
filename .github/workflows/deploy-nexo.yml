@@ -59,7 +59,10 @@ jobs:
           . /opt/nexo/shared/nexo.env
           set +a
           test -n "${RETIRADAS_DATABASE_URL:-}" || { echo "RETIRADAS_DATABASE_URL is required for the read-only REVO import"; exit 1; }
-          sudo -u nexo env DATABASE_URL="$DATABASE_URL" RETIRADAS_DATABASE_URL="$RETIRADAS_DATABASE_URL" node "$release/src/scripts/syncRevoStructure.js" >/tmp/nexo-revo-sync-$sha.log 2>&1
+          if ! sudo -u nexo env DATABASE_URL="$DATABASE_URL" RETIRADAS_DATABASE_URL="$RETIRADAS_DATABASE_URL" node "$release/src/scripts/syncRevoStructure.js" >/tmp/nexo-revo-sync-$sha.log 2>&1; then
+            cat /tmp/nexo-revo-sync-$sha.log
+            exit 1
+          fi
           chown -R nexo:nexo "$release"
           chmod -R a+rX "$release"
           ln -sfn "$release" /opt/nexo/current
