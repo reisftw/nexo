@@ -432,13 +432,6 @@ function GlobalSearch({ onNavigate }) {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
-  useEffect(() => {
-    const close = (event) => event.key === "Escape" && setSidebarOpen(false);
-    const previousOverflow = document.body.style.overflow;
-    if (sidebarOpen) document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", close);
-    return () => { window.removeEventListener("keydown", close); document.body.style.overflow = previousOverflow; };
-  }, [sidebarOpen]);
   return <>
     <button className="search-trigger global-search" type="button" onClick={() => setOpen(true)}><Search size={16}/><span>Buscar no NEXO...</span><kbd>Ctrl K</kbd></button>
     {open && <Dialog title="Buscar no NEXO" subtitle="Pesquise módulos e registros autorizados." onClose={() => setOpen(false)} small><div className="input-wrap"><Search size={15}/><input autoFocus value={q} onChange={(event) => setQ(event.target.value)} placeholder="Pesquisar módulos, ordens, clientes ou protocolos"/></div><div className="search-results">{q.trim().length < 2 && results.map(({ label, Icon, id }) => <button key={id} type="button" onClick={() => { onNavigate(id); setOpen(false); }}><Icon size={17}/><span>{label}</span><ChevronRight size={15}/></button>)}{q.trim().length >= 2 && searching && <div className="empty compact"><p>Buscando registros...</p></div>}{q.trim().length >= 2 && !searching && records.map((item, index) => <button key={`${item.id}-${item.label}-${index}`} type="button" onClick={() => { if (item.filters) localStorage.setItem("nexo-order-filters", JSON.stringify(item.filters)); onNavigate(item.id); setOpen(false); }}><Search size={17}/><span><b>{item.label}</b><small>{item.sub}</small></span><ChevronRight size={15}/></button>)}{q.trim().length >= 2 && !searching && !records.length && <div className="empty compact"><p>Nenhum registro encontrado.</p></div>}</div></Dialog>}
@@ -487,6 +480,13 @@ function DashboardLegacy() {
     document.title = "NEXO | Visão geral";
     load();
   }, []);
+  useEffect(() => {
+    const close = (event) => event.key === "Escape" && setSidebarOpen(false);
+    const previousOverflow = document.body.style.overflow;
+    if (sidebarOpen) document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", close);
+    return () => { window.removeEventListener("keydown", close); document.body.style.overflow = previousOverflow; };
+  }, [sidebarOpen]);
   const totals = data?.totals || {},
     regions = data?.byRegional || [],
     cities = data?.byCity || [],
