@@ -342,14 +342,65 @@ function Empty({ title, description, action, onAction = () => {} }) {
 }
 function Header({ title, subtitle, action }) {
   return (
-    <div className="page-header">
+    <div className="pagehead">
       <div>
-        <span className="eyebrow">NEXO · GESTÃO DE IMPLANTAÇÃO</span>
         <h1>{title}</h1>
         <p>{subtitle}</p>
       </div>
       {action}
     </div>
+  );
+}
+function PreviewModulePage({ title, description }) {
+  useEffect(() => {
+    document.title = `NEXO | ${title}`;
+  }, [title]);
+  return (
+    <>
+      <div className="pagehead">
+        <div>
+          <h1>{title}</h1>
+          <p>{description}</p>
+        </div>
+        <div className="actions">
+          <button className="btn" type="button">
+            <ClipboardList size={15} />
+            Exportar
+          </button>
+          <button className="btn primary" type="button">
+            <RefreshCw size={15} />
+            Atualizar
+          </button>
+        </div>
+      </div>
+      <div className="grid kpis">
+        <PreviewMetric title="Total no histórico" value="—" desc="Aguardando consolidação" icon={<ClipboardList />} tone="blue" />
+        <PreviewMetric title="Em aberto" value="—" desc="Em acompanhamento" icon={<ClockIcon />} tone="amber" />
+        <PreviewMetric title="Concluídas" value="—" desc="Aguardando consolidação" icon={<CheckCircle2 />} tone="green" />
+        <PreviewMetric title="Alertas" value="—" desc="Aguardando consolidação" icon={<ShieldCheck />} tone="rose" />
+      </div>
+      <section className="card preview-orders">
+        <div className="preview-tabs">
+          <button className="tab active">Todos</button>
+          <button className="tab">Em aberto</button>
+          <button className="tab">Finalizados</button>
+          <button className="tab">Pendências</button>
+        </div>
+        <div className="preview-order-controls">
+          <div className="preview-order-search">
+            <Search size={15} />
+            <input placeholder={`Buscar em ${title.toLowerCase()}`} aria-label={`Buscar em ${title}`} />
+          </div>
+          <select aria-label="Filtrar por regional"><option>Todas as regionais</option></select>
+          <button className="btn">Limpar filtros</button>
+        </div>
+        <div className="empty module-empty">
+          <div className="empty-icon"><Boxes size={22} /></div>
+          <h3>Nenhum registro carregado</h3>
+          <p>Os dados reais aparecerão aqui após a sincronização do NEXO.</p>
+        </div>
+      </section>
+    </>
   );
 }
 function Modal({ title, onClose, children }) {
@@ -1488,18 +1539,10 @@ function App() {
     ) : current === "service-orders-address" ? (
       <PreviewServiceOrdersPage operation="address_change" />
     ) : (
-      <>
-        <Header
-          title={item[0]}
-          subtitle="Organize esta etapa com segurança e rastreabilidade."
-        />
-        <div className="panel module-panel">
-          <Empty
-            title={`Nenhum dado em ${item[0].toLowerCase()}`}
-            description="Este módulo está pronto para receber dados reais do NEXO, sem dados demonstrativos."
-          />
-        </div>
-      </>
+      <PreviewModulePage
+        title={item[0]}
+        description="Consulte, filtre e acompanhe esta etapa da operação de implantação."
+      />
     );
   return (
     <div className={`app-shell ${collapsed ? "collapsed" : ""}`}>
@@ -1630,6 +1673,29 @@ function PreviewServiceOrdersPage({ operation }) {
     [regional, setRegional] = useState(""),
     [city, setCity] = useState(""),
     [origin, setOrigin] = useState("");
+  const pageTitle =
+    operation === "installation" ? "Ordens de instalação" : "Mudanças de endereço";
+  const exportRows = () => {
+    const headers = ["Ordem", "Cliente", "Cidade", "Regional", "Situação", "Cadastro", "Origem"];
+    const csv = [
+      headers,
+      ...data.map((o) => [
+        o.external_id,
+        o.customer_name || "",
+        o.city || "",
+        o.regional || "",
+        o.status_label || "",
+        o.source_created_at ? new Date(o.source_created_at).toLocaleString("pt-BR") : "",
+        o.source || "HubSoft",
+      ]),
+    ]
+      .map((row) => row.map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`).join(";"))
+      .join("\n");
+    const link = document.createElement("a");
+    link.href = `data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;
+    link.download = `${operation === "installation" ? "ordens-instalacao" : "mudancas-endereco"}.csv`;
+    link.click();
+  };
   const load = () => {
     setLoading(true);
     const p = new URLSearchParams({
@@ -1663,7 +1729,7 @@ function PreviewServiceOrdersPage({ operation }) {
       .finally(() => setLoading(false));
   };
   useEffect(() => {
-    document.title = `NEXO | ${operation === "installation" ? "Ordens de instalação" : "Mudanças de endereço"}`;
+    document.title = `NEXO | ${pageTitle}`;
     load();
   }, [operation, page, status]);
   return (
@@ -1671,81 +1737,52 @@ function PreviewServiceOrdersPage({ operation }) {
       <div className="pagehead">
         <div>
           <h1>
-            {operation === "installation"
-              ? "Ordens de instalação"
-              : "Mudanças de endereço"}
+             {pageTitle}
           </h1>
           <p>Consulta e acompanhamento das ordens de implantação.</p>
         </div>
         <div className="actions">
-          <button className="btn ghost" onClick={load}>
+          <button className="btn" onClick={exportRows}>
+            <ClipboardList size={15} />
+            Exportar
+          </button>
+          <button className="btn primary" onClick={load}>
             <RefreshCw size={15} />
             Atualizar
           </button>
         </div>
       </div>
+      <div className="grid kpis order-kpis">
+        <PreviewMetric
+          title="Total no histórico"
+          value={counts.all ?? total ?? "—"}
+          desc="Ordens importadas"
+          icon={<ClipboardList />}
+          tone="blue"
+        />
+        <PreviewMetric
+          title="Em aberto"
+          value={counts.open ?? "—"}
+          desc="Ordens em acompanhamento"
+          icon={<ClockIcon />}
+          tone="amber"
+        />
+        <PreviewMetric
+          title="Concluídas"
+          value={counts.done ?? "—"}
+          desc="Ordens finalizadas"
+          icon={<CheckCircle2 />}
+          tone="green"
+        />
+        <PreviewMetric
+          title="Não concluídas"
+          value={counts.not_done ?? "—"}
+          desc="Encerradas sem conclusão"
+          icon={<ShieldCheck />}
+          tone="rose"
+        />
+      </div>
       <section className="card preview-orders">
-        <div className="filters preview-filter-row">
-          <label>
-            Regional
-            <select
-              value={regional}
-              onChange={(e) => setRegional(e.target.value)}
-            >
-              <option value="">Todas</option>
-            </select>
-          </label>
-          <label>
-            Cidade
-            <select value={city} onChange={(e) => setCity(e.target.value)}>
-              <option value="">Todas</option>
-            </select>
-          </label>
-          <label>
-            Situação
-            <select
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">Todas</option>
-              <option value="open">Em aberto</option>
-              <option value="done">Finalizadas</option>
-              <option value="not_done">Não concluídas</option>
-            </select>
-          </label>
-          <label>
-            Origem
-            <select value={origin} onChange={(e) => setOrigin(e.target.value)}>
-              <option value="">Todas</option>
-              <option value="HubSoft">HubSoft</option>
-            </select>
-          </label>
-          <button className="btn ghost" onClick={() => setQ("")}>
-            <Search size={14} />
-            Mais filtros
-          </button>
-          <button
-            className="btn primary"
-            onClick={() => {
-              setPage(1);
-              load();
-            }}
-          >
-            Aplicar
-          </button>
-        </div>
-        <div className="preview-order-search">
-          <Search size={15} />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar por número da O.S., cliente ou cidade"
-            onKeyDown={(e) => e.key === "Enter" && load()}
-          />
-        </div>
         <div className="tabs preview-tabs">
           {[
             ["", "Todas", counts.all],
@@ -1764,6 +1801,24 @@ function PreviewServiceOrdersPage({ operation }) {
               {l} ({c})
             </button>
           ))}
+        </div>
+        <div className="preview-order-controls">
+          <div className="preview-order-search">
+            <Search size={15} />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Buscar por OS, cliente ou cidade"
+              onKeyDown={(e) => e.key === "Enter" && load()}
+            />
+          </div>
+          <select value={regional} onChange={(e) => { setRegional(e.target.value); setPage(1); }} aria-label="Filtrar por regional">
+            <option value="">Todas as regionais</option>
+            {[...new Set(data.map((o) => o.regional).filter(Boolean))].map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+          <button className="btn" onClick={() => { setQ(""); setRegional(""); setCity(""); setOrigin(""); setPage(1); }}>
+            Limpar filtros
+          </button>
         </div>
         <div className="table-wrap">
           <table>
