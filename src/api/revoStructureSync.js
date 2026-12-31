@@ -33,17 +33,30 @@ async function readSourceTables(source) {
   } finally { client.release(); }
 }
 
-function responsibleShape(row) {
+export function responsibleShape(row) {
   const payload = json(row.source_payload);
-  const papel = clean(payload.papelOperacional || payload.papel_operacional || row.papel_operacional).toLowerCase();
-  const rawType = clean(first(row, ['tipo', 'team_type', 'area', 'grupo'])).toLowerCase();
-  const teamType = ['delivery', 'field_service', 'field', 'fieldservice'].includes(papel || rawType)
-    ? ((papel || rawType).startsWith('delivery') ? 'delivery' : 'field_service')
-    : (rawType === 'delivery' ? 'delivery' : 'field_service');
-  const role = papel === 'lider' || papel === 'supervisor' || papel === 'backoffice'
+  const papel = clean(payload.papelOperacional || payload.papel_operacional || row.papel_operacional || row.role).toLowerCase();
+  const rawType = clean(first(row, ['tipo', 'team_type', 'area', 'grupo', 'equipe'])).toLowerCase();
+  const teamCandidate = clean(payload.equipeOperacional || payload.equipe_operacional || payload.area || payload.grupo || rawType).toLowerCase();
+  const teamType = ['field_service', 'field', 'fieldservice'].includes(teamCandidate) ? 'field_service' : 'delivery';
+  const role = ['lider', 'supervisor', 'backoffice'].includes(papel)
     ? papel
     : (['lider', 'supervisor', 'backoffice'].includes(rawType) ? rawType : 'backoffice');
-  return { teamType, role, payload, cities: Array.isArray(payload.cidades) ? payload.cidades.map(clean).filter(Boolean) : [] };
+  const rawCities = payload.cidades || payload.cities || row.cidades || row.cities || [];
+  const cities = Array.isArray(rawCities) ? rawCities.map((city) => clean(typeof city === 'object' ? city.nome || city.name : city)).filter(Boolean) : [];
+  return { teamType, role, payload, cities, teamName: clean(payload.equipeNome || payload.nomeEquipe || payload.equipe || row.equipe_nome || row.equipe) };
+}
+
+function regionalGroupRows(regional) {
+  const payload = json(regional.source_payload);
+  const groups = payload.gruposOperacionais || payload.grupos_operacionais || {};
+  const result = [];
+  for (const [teamType, group] of Object.entries(groups)) {
+    if (!['delivery', 'field_service'].includes(teamType) || !group) continue;
+    for (const role of ['lider', 'supervisor']) if (group[role]) result.push({ ...group[role], tipo: teamType, regional_id: sourceId(regional), regional: sourceName(regional), source_id: `${sourceId(regional)}:${teamType}:${role}`, source_payload: { ...group[role], papelOperacional: role, equipeOperacional: teamType } });
+    for (const [index, person] of (Array.isArray(group.backoffices) ? group.backoffices : []).entries()) result.push({ ...person, tipo: teamType, regional_id: sourceId(regional), regional: sourceName(regional), source_id: `${sourceId(regional)}:${teamType}:backoffice:${index}`, source_payload: { ...person, papelOperacional: 'backoffice', equipeOperacional: teamType } });
+  }
+  return result;
 }
 
 async function upsertStructure(client, sourceData) {
@@ -70,16 +83,29 @@ async function upsertStructure(client, sourceData) {
   }
   let responsiblesImported = 0;
   const teamConfigs = new Map();
-  for (const row of sourceData.responsibles) {
+  const regionalRows = sourceData.regionals.flatMap(regionalGroupRows);
+  const sourceResponsibles = [...sourceData.responsibles, ...regionalRows];
+  const uniqueResponsibles = new Map();
+  for (const row of sourceResponsibles) {
     const id = sourceId(row), name = sourceName(row), regionalSource = clean(first(row, ['regional_id', 'regionalId', 'region_id']));
-    const regionalId = regionalMap.get(regionalSource) || regionalMap.get(clean(first(row, ['regional', 'regional_nome']))) || null;
+    const regionalKey = regionalSource || clean(first(row, ['regional', 'regional_nome'])) || clean(first(row, ['regional_id', 'regionalId']));
+    const regionalId = regionalMap.get(regionalKey) || regionalMap.get(clean(first(row, ['regional', 'regional_nome']))) || (sourceData.regionals.length === 1 ? regionalMap.values().next().value : null);
     if (!regionalId || !name && !row.email && !row.telefone) continue;
     const shape = responsibleShape(row);
+    const identity = `${regionalId}|${shape.teamType}|${shape.role}|${clean(row.email || row.telefone || name).toLowerCase()}`;
+    if (uniqueResponsibles.has(identity)) {
+      const previous = uniqueResponsibles.get(identity);
+      shape.cities = [...new Set([...(previous.shape.cities || []), ...shape.cities])];
+      await client.query(`UPDATE regional_responsibles SET source_payload=source_payload || jsonb_build_object('cidades',$1::jsonb),source_updated_at=COALESCE($2,source_updated_at),updated_at=now() WHERE regional_id=$3 AND lower(name)=lower($4) AND role=$5 AND team_type=$6 AND manual_override=false`, [JSON.stringify(shape.cities), sourceTime(row) || null, regionalId, name, shape.role, shape.teamType]);
+      previous.shape.cities = shape.cities;
+      continue;
+    }
+    uniqueResponsibles.set(identity, { shape });
     const payload = { ...shape.payload, cidades: shape.cities };
     const result = await client.query(`INSERT INTO regional_responsibles(regional_id,name,email,phone,role,team_type,active,source_payload,source_id,source_system,source_updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'revo',$10) ON CONFLICT DO NOTHING RETURNING id`, [regionalId,name,clean(row.email),clean(row.telefone || row.phone),shape.role,shape.teamType,row.ativo !== false && row.active !== false,JSON.stringify(payload),id || null,sourceTime(row) || null]);
     if (!result.rows[0] && id) await client.query(`UPDATE regional_responsibles SET name=$1,email=$2,phone=$3,role=$4,team_type=$5,active=$6,source_payload=$7,source_updated_at=$8,updated_at=now() WHERE source_system='revo' AND source_id=$9 AND manual_override=false`, [name,clean(row.email),clean(row.telefone || row.phone),shape.role,shape.teamType,row.ativo !== false && row.active !== false,JSON.stringify(payload),sourceTime(row) || null,id]);
     const config = teamConfigs.get(regionalId) || { delivery: { lider: {}, supervisor: {}, backoffices: [] }, field_service: { lider: {}, supervisor: {}, backoffices: [] } };
-    const person = { nome: name, email: clean(row.email), telefone: clean(row.telefone || row.phone), cidades: shape.cities };
+    const person = { nome: name, email: clean(row.email), telefone: clean(row.telefone || row.phone), cidades: shape.cities, equipe: shape.teamName };
     if (shape.role === 'lider' || shape.role === 'supervisor') config[shape.teamType][shape.role] = person;
     else config[shape.teamType].backoffices.push(person);
     teamConfigs.set(regionalId, config);

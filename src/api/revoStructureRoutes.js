@@ -53,7 +53,12 @@ export function createRevoStructureRoutes({ query, requireAuth, requirePermissio
     if (match.status !== 'resolved') return res.json({ data: { status: match.status, regional: null, responsibles: [] } });
     const params = [match.city.regional_id];
     const condition = area ? ` AND rr.team_type=$${params.push(area)}` : '';
-    const responsibles = (await query(`SELECT id,name,email,phone,role,team_type,source_payload->'cidades' cities FROM regional_responsibles rr WHERE rr.regional_id=$1 AND rr.active IS DISTINCT FROM false${condition} ORDER BY team_type,role,name`, params)).rows;
+    const candidates = (await query(`SELECT id,name,email,phone,role,team_type,source_payload->'cidades' cities FROM regional_responsibles rr WHERE rr.regional_id=$1 AND rr.active IS DISTINCT FROM false${condition} ORDER BY team_type,role,name`, params)).rows;
+    const wantedCity = city.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const responsibles = candidates.filter((person) => {
+      const cities = Array.isArray(person.cities) ? person.cities.map((item) => String(item?.nome || item?.name || item).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) : [];
+      return !wantedCity || !cities.length || cities.includes(wantedCity);
+    });
     res.json({ data: { status: 'resolved', city: match.city, regional: { id: match.city.regional_id, name: match.city.regional }, responsibles } });
   });
 
