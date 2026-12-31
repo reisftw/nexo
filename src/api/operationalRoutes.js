@@ -60,17 +60,19 @@ export function createOperationalRoutes({ query, requireAuth, requirePermission 
     const q = String(req.query.q || '').trim().slice(0, 120);
     const values = q ? [`%${q}%`] : [];
     const where = q ? 'WHERE r.request_number ILIKE $1 OR r.requester ILIKE $1 OR r.city ILIKE $1' : '';
-    const { rows } = await query(`SELECT r.id,r.request_number,r.request_type,r.requester,r.city,r.priority,r.status,r.due_at,r.created_at,r.protocol_id,r.service_order_id,r.evidence,reg.name regional,u.display_name responsible FROM requests r LEFT JOIN regionals reg ON reg.id=r.regional_id LEFT JOIN users u ON u.id=r.responsible_id ${where} ORDER BY r.created_at DESC`, values);
+    const { rows } = await query(`SELECT r.id,r.request_number,r.title,r.request_type,r.requester,r.city,r.priority,r.status,r.due_at,r.created_at,r.protocol_id,r.service_order_id,r.evidence,reg.name regional,u.display_name responsible FROM requests r LEFT JOIN regionals reg ON reg.id=r.regional_id LEFT JOIN users u ON u.id=r.responsible_id ${where} ORDER BY r.created_at DESC`, values);
     res.json({ data: rows });
   });
   router.get('/requests/:id', requireAuth, requirePermission('dashboard.view'), async (req, res) => {
     const { rows } = await query('SELECT r.*,reg.name regional,u.display_name responsible FROM requests r LEFT JOIN regionals reg ON reg.id=r.regional_id LEFT JOIN users u ON u.id=r.responsible_id WHERE r.id=$1', [req.params.id]);
     if (!rows[0]) return res.status(404).json({ error: 'REQUEST_NOT_FOUND' });
-    res.json({ data: rows[0] });
+    const events = (await query('SELECT e.*,u.display_name actor FROM request_events e LEFT JOIN users u ON u.id=e.actor_id WHERE e.request_id=$1 ORDER BY e.created_at DESC', [req.params.id])).rows;
+    res.json({ data: { ...rows[0], events } });
   });
   router.post('/requests', requireAuth, requirePermission('projects.manage'), async (req, res) => {
     const number = `SOL-${Date.now()}`;
-    const { rows } = await query('INSERT INTO requests(request_number,request_type,requester,regional_id,city,priority,status,due_at,description,created_by,responsible_id,protocol_id,service_order_id,team_name,evidence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb) RETURNING *', [number, String(req.body?.request_type || 'Operacional'), String(req.body?.requester || req.user.display_name), req.body?.regional_id || null, String(req.body?.city || ''), String(req.body?.priority || 'normal'), 'open', req.body?.due_at || null, String(req.body?.description || ''), req.user.id, req.body?.responsible_id || req.user.id, req.body?.protocol_id || null, req.body?.service_order_id || null, String(req.body?.team_name || ''), JSON.stringify(Array.isArray(req.body?.evidence) ? req.body.evidence.slice(0, 20) : [])]);
+    const { rows } = await query('INSERT INTO requests(request_number,title,request_type,requester,regional_id,city,priority,status,due_at,description,created_by,responsible_id,protocol_id,service_order_id,team_name,evidence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb) RETURNING *', [number, String(req.body?.title || req.body?.request_type || 'Solicitação'), String(req.body?.request_type || 'Operacional'), String(req.body?.requester || req.user.display_name), req.body?.regional_id || null, String(req.body?.city || ''), String(req.body?.priority || 'normal'), 'open', req.body?.due_at || null, String(req.body?.description || ''), req.user.id, req.body?.responsible_id || req.user.id, req.body?.protocol_id || null, req.body?.service_order_id || null, String(req.body?.team_name || ''), JSON.stringify(Array.isArray(req.body?.evidence) ? req.body.evidence.slice(0, 20) : [])]);
+    await query("INSERT INTO request_events(request_id,actor_id,event_type,payload) VALUES($1,$2,'created',$3)", [rows[0].id, req.user.id, JSON.stringify({ request_number: number })]);
     res.status(201).json({ data: rows[0] });
   });
   router.patch('/requests/:id', requireAuth, requirePermission('projects.manage'), async (req, res) => {
@@ -81,6 +83,7 @@ export function createOperationalRoutes({ query, requireAuth, requirePermission 
     values.push(req.params.id);
     const { rows } = await query(`UPDATE requests SET ${sets.join(',')},updated_at=now(),updated_by=NULL WHERE id=$${values.length} RETURNING *`, values);
     if (!rows[0]) return res.status(404).json({ error: 'REQUEST_NOT_FOUND' });
+    await query("INSERT INTO request_events(request_id,actor_id,event_type,payload) VALUES($1,$2,'updated',$3)", [req.params.id, req.user.id, JSON.stringify({ fields: sets.map((item) => item.split('=')[0]) })]);
     res.json({ data: rows[0] });
   });
   router.get('/communications', requireAuth, requirePermission('dashboard.view'), async (req, res) => {
@@ -94,6 +97,21 @@ export function createOperationalRoutes({ query, requireAuth, requirePermission 
     const body = String(req.body?.body || '').trim();
     if (!subject || !body) return res.status(400).json({ error: 'INVALID_COMMUNICATION' });
     const { rows } = await query('INSERT INTO communications(subject,body,direction,status,due_at,protocol_id,responsible_id,recipient_id,regional_id,team_name,priority,evidence,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13) RETURNING *', [subject, body, 'sent', String(req.body?.status || 'waiting'), req.body?.due_at || null, req.body?.protocol_id || null, req.body?.responsible_id || req.user.id, req.body?.recipient_id || null, req.body?.regional_id || null, String(req.body?.team_name || ''), String(req.body?.priority || 'normal'), JSON.stringify(Array.isArray(req.body?.evidence) ? req.body.evidence.slice(0, 20) : []), req.user.id]);
+    res.status(201).json({ data: rows[0] });
+  });
+  router.get('/communications/:id', requireAuth, requirePermission('dashboard.view'), async (req, res) => {
+    const communication = (await query(`SELECT c.*,p.protocol_number,u.display_name responsible,rec.display_name recipient,reg.name regional FROM communications c LEFT JOIN protocols p ON p.id=c.protocol_id LEFT JOIN users u ON u.id=c.responsible_id LEFT JOIN users rec ON rec.id=c.recipient_id LEFT JOIN regionals reg ON reg.id=c.regional_id WHERE c.id=$1`, [req.params.id])).rows[0];
+    if (!communication) return res.status(404).json({ error: 'COMMUNICATION_NOT_FOUND' });
+    const replies = (await query(`SELECT r.id,r.body,r.created_at,u.display_name author FROM communication_replies r LEFT JOIN users u ON u.id=r.author_id WHERE r.communication_id=$1 ORDER BY r.created_at DESC`, [req.params.id])).rows;
+    res.json({ data: { ...communication, replies } });
+  });
+  router.post('/communications/:id/replies', requireAuth, requirePermission('projects.manage'), async (req, res) => {
+    const body = String(req.body?.body || '').trim();
+    if (!body) return res.status(400).json({ error: 'REPLY_REQUIRED' });
+    const found = (await query('SELECT id FROM communications WHERE id=$1', [req.params.id])).rows[0];
+    if (!found) return res.status(404).json({ error: 'COMMUNICATION_NOT_FOUND' });
+    const { rows } = await query('INSERT INTO communication_replies(communication_id,author_id,body) VALUES($1,$2,$3) RETURNING *', [req.params.id, req.user.id, body]);
+    await query("UPDATE communications SET status='answered',updated_at=now(),updated_by=$1 WHERE id=$2", [req.user.id, req.params.id]);
     res.status(201).json({ data: rows[0] });
   });
   router.get('/notifications', requireAuth, async (req, res) => {

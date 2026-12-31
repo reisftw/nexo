@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
+  Copy,
   FileText,
   Gauge,
   Eye,
@@ -36,6 +37,7 @@ import "./styles.css";
 import "./preview-reference.css";
 import { Dialog } from "./components/Dialog.jsx";
 import { ProtocolsPageV2, RequestsPageV2, CommunicationPageV2 } from "./pages/OperationalPages.jsx";
+import { RequestsPageV3, CommunicationPageV3 } from "./pages/OperationalPagesV3.jsx";
 import {
   AdminRegionalsPageV2,
   AdminCitiesPage,
@@ -1597,9 +1599,9 @@ function App() {
     ) : current === "projects" ? (
       <ProjectsPage />
     ) : current === "communication" ? (
-      <CommunicationPageV2 />
+      <CommunicationPageV3 />
     ) : current === "requests" ? (
-      <RequestsPageV2 />
+      <RequestsPageV3 />
     ) : current === "activities" ? (
       <ActivitiesPage />
     ) : current === "quality" ? (
@@ -2035,6 +2037,7 @@ function PreviewServiceOrdersPage({ operation }) {
           </div>}
           {modalTab === "Histórico" && <div className="timeline"><div className="timeline-item"><b>Ordem sincronizada</b><small>{selected.source_created_at ? new Date(selected.source_created_at).toLocaleString("pt-BR") : "Data não informada"} · HubSoft</small></div>{selected.source_closed_at && <div className="timeline-item"><b>Ordem encerrada</b><small>{new Date(selected.source_closed_at).toLocaleString("pt-BR")}</small></div>}</div>}
           {modalTab === "Evidências" && <div className="evidence-section"><h4>Evidências</h4>{selected.evidence?.length ? selected.evidence.map((item, i) => <div className="evidence-item" key={i}><strong>{item.failed ? "Auditoria com falha" : "Evidência registrada"}</strong><small>{item.closed ? new Date(item.closed).toLocaleString("pt-BR") : "Data não informada"}</small><p>{item.evidence?.text || "Sem relato textual."}</p></div>) : <p className="muted">Nenhuma evidência encontrada para esta ordem.</p>}</div>}
+          <div className="dialog-footer"><button type="button" className="btn" onClick={() => navigator.clipboard?.writeText(selected.external_id || "")}><Copy size={15}/>Copiar número</button><button type="button" className="btn primary" onClick={() => setSelected(null)}>Fechar</button></div>
         </Modal>
       )}
     </>
