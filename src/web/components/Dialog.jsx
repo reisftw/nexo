@@ -6,9 +6,14 @@ export function Dialog({ title, subtitle, onClose, children, footer, small = fal
   useEffect(() => {
     closeRef.current?.focus();
     const onKeyDown = (event) => event.key === "Escape" && onClose();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
   return (
     <div
       className="modal-backdrop"

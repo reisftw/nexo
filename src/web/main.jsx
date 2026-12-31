@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   CalendarDays,
+  Clock,
   Boxes,
   BriefcaseBusiness,
   CheckCircle2,
@@ -378,10 +379,12 @@ function RequestsPage() {
   return <><div className="pagehead"><div><h1>Solicitações</h1><p>Organize demandas, responsáveis, prazos e evidências.</p></div><div className="actions"><button className="btn primary" onClick={() => setOpen(true)}><Plus size={15}/>Nova solicitação</button><button className="btn" onClick={load}><RefreshCw size={15}/>Atualizar</button></div></div><div className="grid kpis"><PreviewMetric title="Total" value={rows.length} desc="Solicitações carregadas" icon={<ClipboardList/>} tone="blue"/><PreviewMetric title="Em aberto" value={rows.filter((row) => row.status === "open").length} desc="Aguardando tratativa" icon={<ClockIcon/>} tone="amber"/><PreviewMetric title="Alta prioridade" value={rows.filter((row) => ["high", "urgent"].includes(row.priority)).length} desc="Requerem atenção" icon={<ShieldCheck/>} tone="rose"/><PreviewMetric title="Com prazo" value={rows.filter((row) => row.due_at).length} desc="Prazos definidos" icon={<CheckCircle2/>} tone="green"/></div><section className="card"><div className="filters"><div className="input-wrap"><Search size={15}/><input placeholder="Buscar por solicitação, cidade ou solicitante" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && load()}/></div><button className="btn" onClick={() => { setQ(""); load(); }}>Limpar filtros</button></div><div className="table-wrap"><table><thead><tr><th>Solicitação</th><th>Solicitante</th><th>Regional / cidade</th><th>Prioridade</th><th>Status</th><th>Prazo</th></tr></thead><tbody>{rows.map((row) => <tr key={row.id}><td><b className="os-id">{row.request_number}</b><small>{row.request_type}</small></td><td>{row.requester}</td><td><b>{row.regional || "Sem regional"}</b><small>{row.city || "Cidade não informada"}</small></td><td><span className={`tag ${["high", "urgent"].includes(row.priority) ? "rose" : "blue"}`}>{row.priority}</span></td><td>{row.status}</td><td>{row.due_at ? new Date(row.due_at).toLocaleDateString("pt-BR") : "—"}</td></tr>)}{!rows.length && <tr><td colSpan="6"><Empty title="Nenhuma solicitação encontrada" description="As solicitações reais aparecerão após o cadastro ou sincronização."/></td></tr>}</tbody></table></div></section>{open && <Dialog title="Nova solicitação" subtitle="Registre a demanda com contexto suficiente para a tratativa." onClose={() => setOpen(false)}><form className="form-grid" onSubmit={save}><label className="field"><span>Tipo</span><input required value={form.request_type} onChange={(e) => setForm({ ...form, request_type: e.target.value })}/></label><label className="field"><span>Solicitante</span><input value={form.requester} onChange={(e) => setForm({ ...form, requester: e.target.value })}/></label><label className="field"><span>Cidade</span><input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })}/></label><label className="field"><span>Prioridade</span><select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></label><label className="field span2"><span>Descrição</span><textarea required value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}/></label><div className="dialog-footer span2"><button className="btn" type="button" onClick={() => setOpen(false)}>Cancelar</button><button className="btn primary" type="submit"><Save size={15}/>Criar solicitação</button></div></form></Dialog>}</>;
 }
 function CommunicationPage() {
-  const [rows, setRows] = useState([]), [tab, setTab] = useState("all"), [error, setError] = useState("");
+  const [rows, setRows] = useState([]), [tab, setTab] = useState("all"), [error, setError] = useState(""), [open, setOpen] = useState(false), [form, setForm] = useState({ subject: "", body: "", status: "waiting", due_at: "" });
   useEffect(() => { document.title = "NEXO | Comunicação"; api("/communications").then((r) => setRows(r.data || [])).catch((e) => setError(e.message)); }, []);
+  const load = () => api("/communications").then((r) => setRows(r.data || [])).catch((e) => setError(e.message));
+  const save = async (event) => { event.preventDefault(); try { await api("/communications", { method: "POST", body: JSON.stringify(form) }); setOpen(false); setForm({ subject: "", body: "", status: "waiting", due_at: "" }); load(); } catch (e) { setError(e.message); } };
   const filtered = rows.filter((row) => tab === "all" || row.status === tab);
-  return <><div className="pagehead"><div><h1>Comunicação</h1><p>Centralize conversas vinculadas a protocolos e prazos.</p></div><button className="btn primary"><Plus size={15}/>Nova comunicação</button></div><div className="grid kpis"><PreviewMetric title="Caixa de entrada" value={rows.filter((row) => row.direction === "received").length} desc="Mensagens recebidas" icon={<Bell/>} tone="blue"/><PreviewMetric title="Aguardando retorno" value={rows.filter((row) => row.status === "waiting").length} desc="Em acompanhamento" icon={<ClockIcon/>} tone="amber"/><PreviewMetric title="Respondidas" value={rows.filter((row) => row.status === "answered").length} desc="Tratadas pela equipe" icon={<CheckCircle2/>} tone="green"/><PreviewMetric title="Com prazo" value={rows.filter((row) => row.due_at).length} desc="Prazo de resposta" icon={<ShieldCheck/>} tone="rose"/></div>{error && <div className="notice warn">A comunicação ainda não possui registros acessíveis.</div>}<section className="card"><div className="tabs">{[["all","Todas"],["waiting","Aguardando retorno"],["answered","Respondidas"]].map(([value,label]) => <button className={`tab ${tab === value ? "active" : ""}`} key={value} onClick={() => setTab(value)}>{label}</button>)}</div><div className="table-wrap"><table><thead><tr><th>Assunto</th><th>Protocolo</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td><b>{row.subject}</b><small>{row.body}</small></td><td>{row.protocol_number || "—"}</td><td>{row.responsible || "Não definido"}</td><td>{row.due_at ? new Date(row.due_at).toLocaleString("pt-BR") : "—"}</td><td><span className="tag blue">{row.status}</span></td></tr>)}{!filtered.length && <tr><td colSpan="5"><Empty title="Nenhuma comunicação" description="As conversas vinculadas aparecerão nesta central."/></td></tr>}</tbody></table></div></section></>;
+  return <><div className="pagehead"><div><h1>Comunicação</h1><p>Centralize conversas vinculadas a protocolos e prazos.</p></div><button className="btn primary" onClick={() => setOpen(true)}><Plus size={15}/>Nova comunicação</button></div><div className="grid kpis"><PreviewMetric title="Caixa de entrada" value={rows.filter((row) => row.direction === "received").length} desc="Mensagens recebidas" icon={<Bell/>} tone="blue"/><PreviewMetric title="Aguardando retorno" value={rows.filter((row) => row.status === "waiting").length} desc="Em acompanhamento" icon={<ClockIcon/>} tone="amber"/><PreviewMetric title="Respondidas" value={rows.filter((row) => row.status === "answered").length} desc="Tratadas pela equipe" icon={<CheckCircle2/>} tone="green"/><PreviewMetric title="Com prazo" value={rows.filter((row) => row.due_at).length} desc="Prazo de resposta" icon={<ShieldCheck/>} tone="rose"/></div>{error && <div className="notice warn">A comunicação ainda não possui registros acessíveis.</div>}<section className="card"><div className="tabs">{[["all","Todas"],["waiting","Aguardando retorno"],["answered","Respondidas"]].map(([value,label]) => <button className={`tab ${tab === value ? "active" : ""}`} key={value} onClick={() => setTab(value)}>{label}</button>)}</div><div className="table-wrap"><table><thead><tr><th>Assunto</th><th>Protocolo</th><th>Responsável</th><th>Prazo</th><th>Status</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td><b>{row.subject}</b><small>{row.body}</small></td><td>{row.protocol_number || "—"}</td><td>{row.responsible || "Não definido"}</td><td>{row.due_at ? new Date(row.due_at).toLocaleString("pt-BR") : "—"}</td><td><span className="tag blue">{row.status}</span></td></tr>)}{!filtered.length && <tr><td colSpan="5"><Empty title="Nenhuma comunicação" description="As conversas vinculadas aparecerão nesta central."/></td></tr>}</tbody></table></div></section>{open && <Dialog title="Nova comunicação" subtitle="Registre uma comunicação interna sem disparar mensagem externa." onClose={() => setOpen(false)}><form className="form-grid" onSubmit={save}><label className="field span2"><span>Assunto</span><input required value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })}/></label><label className="field span2"><span>Mensagem</span><textarea required value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })}/></label><label className="field"><span>Situação</span><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="waiting">Aguardando retorno</option><option value="answered">Respondida</option></select></label><label className="field"><span>Prazo</span><input type="datetime-local" value={form.due_at} onChange={(e) => setForm({ ...form, due_at: e.target.value })}/></label><div className="dialog-footer span2"><button className="btn" type="button" onClick={() => setOpen(false)}>Cancelar</button><button className="btn primary" type="submit"><Save size={15}/>Salvar comunicação</button></div></form></Dialog>}</>;
 }
 function ActivitiesPage() {
   const [rows, setRows] = useState([]), [q, setQ] = useState("");
@@ -393,12 +396,34 @@ function QualityPage() { return <PreviewQualityPage/>; }
 function PreviewQualityPage() { const [data,setData]=useState(null); useEffect(()=>{document.title="NEXO | Qualidade e SLA";api("/operations/summary?from=2024-01-01").then(r=>setData(r.data)).catch(()=>{});},[]); const t=data?.totals||{}, reasons=data?.byCloseReason||[]; return <><div className="pagehead"><div><h1>Qualidade e SLA</h1><p>Monitore conclusão, alertas e causas de impedimento.</p></div><button className="btn primary"><RefreshCw size={15}/>Atualizar</button></div><div className="grid kpis"><PreviewMetric title="Cumprimento de conclusão" value={t.total_count ? `${Math.round((Number(t.successful_count||0)/Number(t.total_count))*100)}%` : "—"} desc="Ordens concluídas" icon={<CheckCircle2/>} tone="green"/><PreviewMetric title="SLA vencido" value={t.alerts_count ?? "—"} desc="Motivos para validação" icon={<ShieldCheck/>} tone="rose"/><PreviewMetric title="Backlog" value={t.open_count ?? "—"} desc="Ordens em aberto" icon={<ClockIcon/>} tone="amber"/><PreviewMetric title="Ordens avaliadas" value={t.total_count ?? "—"} desc="Histórico consolidado" icon={<ClipboardList/>} tone="blue"/></div><div className="grid dashboard-row"><section className="card"><div className="card-head"><div><h2>Pareto de impedimentos</h2><p>Principais motivos de alerta</p></div></div><div className="chart-body preview-bars">{reasons.filter(r=>!String(r.close_reason||"").toLowerCase().includes("conclu")).slice(0,8).map(r=><div className="bar-row" key={r.close_reason}><span>{r.close_reason}</span><div className="progress"><i style={{width:`${Math.max(3,Number(r.total||0)/Math.max(1,...reasons.map(x=>Number(x.total||0)))*100)}%`,background:"#c98331"}}/></div><b>{formatNumber(r.total)}</b></div>)}{!reasons.length&&<Empty title="Sem causas consolidadas" description="Os motivos aparecerão após a sincronização."/>}</div></section><section className="card"><div className="card-head"><div><h2>Desempenho por regional</h2><p>Volume do histórico sincronizado</p></div></div><div className="chart-body preview-bars">{(data?.byRegional||[]).slice(0,8).map(r=><div className="bar-row" key={r.regional}><span>{r.regional}</span><div className="progress"><i style={{width:`${Math.max(3,Number(r.total||0)/Math.max(1,...(data?.byRegional||[]).map(x=>Number(x.total||0)))*100)}%`}}/></div><b>{formatNumber(r.total)}</b></div>)}{!data?.byRegional?.length&&<Empty title="Sem regionais avaliadas" description="Aguarde os dados da integração."/>}</div></section></div></>; }
 function CapacityPage() { const [rows,setRows]=useState([]); useEffect(()=>{document.title="NEXO | Capacidade";api("/operations/summary?from=2024-01-01").then(r=>setRows(r.data?.byRegional||[])).catch(()=>{});},[]); return <><div className="pagehead"><div><h1>Capacidade</h1><p>Compare demandas, oportunidades e distribuição regional.</p></div><button className="btn primary"><RefreshCw size={15}/>Atualizar</button></div><div className="grid kpis"><PreviewMetric title="Regionais avaliadas" value={rows.length} desc="Com ordens no histórico" icon={<Network/>} tone="blue"/><PreviewMetric title="Maior demanda" value={rows[0]?.total ?? "—"} desc={rows[0]?.regional || "Sem dados"} icon={<BarChart3/>} tone="amber"/><PreviewMetric title="Oportunidades" value="—" desc="Aguardando regra de capacidade" icon={<Plus/>} tone="green"/><PreviewMetric title="Saturações" value="—" desc="Aguardando integração de capacidade" icon={<ShieldCheck/>} tone="rose"/></div><section className="card"><div className="card-head"><div><h2>Distribuição regional</h2><p>Ordens importadas por regional</p></div></div><div className="chart-body preview-bars">{rows.map(r=><div className="bar-row" key={r.regional}><span>{r.regional}</span><div className="progress"><i style={{width:`${Math.max(3,Number(r.total||0)/Math.max(1,...rows.map(x=>Number(x.total||0)))*100)}%`}}/></div><b>{formatNumber(r.total)}</b></div>)}{!rows.length&&<Empty title="Sem dados de capacidade" description="A capacidade será apresentada quando a fonte operacional estiver configurada."/>}</div></section></>; }
 function ReportsPage() { const [from,setFrom]=useState("2024-01-01"),[to,setTo]=useState(new Date().toISOString().slice(0,10)),[rows,setRows]=useState([]),[busy,setBusy]=useState(false); const load=()=>{setBusy(true);api(`/operations/orders?from=${from}&to=${to}T23:59:59.999Z`).then(r=>setRows(r.data||[])).finally(()=>setBusy(false));}; const exportCsv=()=>{const head=["Ordem","Cliente","Cidade","Regional","Situação","Motivo","Encerramento"];const csv=[head,...rows.map(r=>[r.external_id,r.customer_name,r.city,r.regional,r.status,r.close_reason,r.completed_at])].map(row=>row.map(v=>`"${String(v??"").replaceAll('"','""')}"`).join(';')).join('\n');const a=document.createElement('a');a.href=`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`;a.download='relatorio-nexo.csv';a.click();}; useEffect(()=>{document.title="NEXO | Relatórios";load();},[]); return <><div className="pagehead"><div><h1>Relatórios</h1><p>Gere consultas operacionais com período e filtros consistentes.</p></div><div className="actions"><button className="btn" onClick={exportCsv}><ClipboardList size={15}/>Exportar CSV</button><button className="btn primary" onClick={load}><RefreshCw size={15}/>Atualizar</button></div></div><section className="card"><div className="form-grid"><label className="field"><span>Data inicial</span><input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="field"><span>Data final</span><input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div><div className="dialog-footer"><button className="btn primary" onClick={load} disabled={busy}>Aplicar período</button></div></section><div className="grid kpis"><PreviewMetric title="Registros" value={rows.length} desc="Resultado carregado" icon={<ClipboardList/>} tone="blue"/><PreviewMetric title="Finalizadas" value={rows.filter(r=>r.status==='done').length} desc="No período" icon={<CheckCircle2/>} tone="green"/><PreviewMetric title="Em aberto" value={rows.filter(r=>r.status==='open').length} desc="No período" icon={<ClockIcon/>} tone="amber"/><PreviewMetric title="Motivos" value={new Set(rows.map(r=>r.close_reason).filter(Boolean)).size} desc="Classificações encontradas" icon={<ShieldCheck/>} tone="rose"/></div><section className="card"><div className="table-wrap"><table><thead><tr><th>Ordem</th><th>Cliente</th><th>Cidade / regional</th><th>Situação</th><th>Motivo</th></tr></thead><tbody>{rows.slice(0,100).map(r=><tr key={r.id}><td><b className="os-id">{r.external_id}</b></td><td>{r.customer_name}</td><td><b>{r.city}</b><small>{r.regional}</small></td><td>{r.status}</td><td>{r.close_reason||"—"}</td></tr>)}{!rows.length&&<tr><td colSpan="5"><Empty title="Nenhum dado no período" description="Ajuste o intervalo e atualize o relatório."/></td></tr>}</tbody></table></div></section></>; }
+function AccountPage({ user, onUpdated }) {
+  const [name, setName] = useState(user.display_name || ""), [busy, setBusy] = useState(false), [saved, setSaved] = useState(false), [error, setError] = useState("");
+  const save = async (event) => { event.preventDefault(); setBusy(true); setError(""); try { const result = await api("/auth/me", { method: "PATCH", body: JSON.stringify({ display_name: name }) }); onUpdated?.(result.user); setSaved(true); } catch (e) { setError(e.message); } finally { setBusy(false); } };
+  return <><div className="pagehead"><div><h1>Minha conta</h1><p>Atualize seus dados pessoais e consulte o nível de acesso.</p></div></div><div className="grid dashboard-row"><section className="card pad"><div className="section-title"><h2>Dados da conta</h2><span className="tag green">Ativa</span></div><form className="form-grid" onSubmit={save}><label className="field span2"><span>Nome completo</span><input value={name} onChange={(e) => setName(e.target.value)} required /></label><label className="field span2"><span>E-mail de acesso</span><input value={user.email} readOnly /></label><div className="dialog-footer span2"><button className="btn primary" disabled={busy} type="submit">{busy ? "Salvando..." : "Salvar alterações"}</button></div>{saved && <div className="notice">Dados atualizados.</div>}{error && <div className="notice warn">Não foi possível atualizar seus dados.</div>}</form></section><section className="card pad"><div className="section-title"><h2>Segurança</h2><ShieldCheck size={18}/></div><div className="detail-grid"><DetailField label="Perfil">{user.role_name || (user.is_super_admin ? "Administrador" : "Operação")}</DetailField><DetailField label="MFA">Protegido pelo Authenticator</DetailField><DetailField label="Escopo">{user.is_super_admin ? "Todas as regionais" : "Regionais autorizadas"}</DetailField></div><p className="muted">A troca de senha e o recadastro do Authenticator ficam disponíveis no fluxo de segurança da conta.</p></section></div></>;
+}
 function NotFoundPage() { return <section className="card"><Empty title="Módulo não encontrado" description="A rota solicitada não está disponível neste ambiente."/></section>; }
 function DesignSystemPage() { useEffect(() => { document.title = "NEXO | Design system"; }, []); return <><div className="pagehead"><div><h1>Design system</h1><p>Componentes oficiais utilizados pelo NEXO 2.0.</p></div></div><div className="grid dashboard-row"><section className="card"><div className="card-head"><h2>Paleta e estados</h2></div><div className="swatches"><span className="swatch teal">Turquesa</span><span className="swatch navy">Azul-marinho</span><span className="swatch amber">Atenção</span><span className="swatch rose">Alerta</span></div><div className="actions"><button className="btn">Secundário</button><button className="btn primary">Primário</button><span className="tag green">Concluída</span><span className="tag amber">Pendente</span><span className="tag rose">Alerta</span></div></section><section className="card"><div className="card-head"><h2>Estados</h2></div><Empty title="Estado vazio" description="Componentes sem dados mantêm contexto e ação clara."/></section></div><section className="card"><div className="card-head"><h2>Formulário e tabela</h2></div><div className="form-grid"><label className="field"><span>Campo de exemplo</span><input placeholder="Digite uma informação"/></label><label className="field"><span>Situação</span><select><option>Selecionar</option></select></label></div><div className="table-wrap"><table><thead><tr><th>Componente</th><th>Uso</th><th>Estado</th></tr></thead><tbody><tr><td>Modal compartilhado</td><td>Criação, edição e consulta</td><td><span className="tag green">Ativo</span></td></tr><tr><td>Drawer</td><td>Notificações</td><td><span className="tag green">Ativo</span></td></tr></tbody></table></div></section></>; }
 function GlobalSearch({ onNavigate }) {
-  const [open, setOpen] = useState(false), [q, setQ] = useState("");
+  const [open, setOpen] = useState(false), [q, setQ] = useState(""), [records, setRecords] = useState([]), [searching, setSearching] = useState(false);
   const entries = [...nav, ...admin].map(([label, Icon, id]) => ({ label, Icon, id }));
   const results = entries.filter((item) => item.label.toLowerCase().includes(q.trim().toLowerCase()));
+  useEffect(() => {
+    if (!open || q.trim().length < 2) { setRecords([]); return undefined; }
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      const term = encodeURIComponent(q.trim());
+      const calls = [
+        api(`/service-orders?q=${term}&limit=5`).then((r) => (r.data || []).map((x) => ({ label: `${x.external_id} · ${x.customer_name || "Cliente"}`, sub: "Ordem de serviço", id: "service-orders-installation", filters: { q: x.external_id } }))),
+        api(`/protocols?q=${term}&limit=5`).then((r) => (r.data || []).map((x) => ({ label: `${x.protocol_number} · ${x.title}`, sub: "Protocolo", id: "protocols" }))),
+        api(`/projects?q=${term}`).then((r) => (r.data || []).slice(0, 5).map((x) => ({ label: x.name, sub: "Projeto", id: "projects" }))),
+        api(`/requests?q=${term}`).then((r) => (r.data || []).slice(0, 5).map((x) => ({ label: `${x.request_number} · ${x.requester || "Solicitação"}`, sub: "Solicitação", id: "requests" }))),
+      ];
+      const found = await Promise.allSettled(calls);
+      setRecords(found.flatMap((item) => item.status === "fulfilled" ? item.value : []));
+      setSearching(false);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [open, q]);
   useEffect(() => {
     const handler = (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setOpen(true); }
@@ -409,20 +434,21 @@ function GlobalSearch({ onNavigate }) {
   }, []);
   return <>
     <button className="search-trigger global-search" type="button" onClick={() => setOpen(true)}><Search size={16}/><span>Buscar no NEXO...</span><kbd>Ctrl K</kbd></button>
-    {open && <Dialog title="Buscar no NEXO" subtitle="Navegue rapidamente pelos módulos autorizados." onClose={() => setOpen(false)} small><div className="input-wrap"><Search size={15}/><input autoFocus value={q} onChange={(event) => setQ(event.target.value)} placeholder="Pesquisar módulos e páginas"/></div><div className="search-results">{results.map(({ label, Icon, id }) => <button key={id} type="button" onClick={() => { onNavigate(id); setOpen(false); }}><Icon size={17}/><span>{label}</span><ChevronRight size={15}/></button>)}{!results.length && <div className="empty compact"><p>Nenhum módulo encontrado.</p></div>}</div></Dialog>}
+    {open && <Dialog title="Buscar no NEXO" subtitle="Pesquise módulos e registros autorizados." onClose={() => setOpen(false)} small><div className="input-wrap"><Search size={15}/><input autoFocus value={q} onChange={(event) => setQ(event.target.value)} placeholder="Pesquisar módulos, ordens, clientes ou protocolos"/></div><div className="search-results">{q.trim().length < 2 && results.map(({ label, Icon, id }) => <button key={id} type="button" onClick={() => { onNavigate(id); setOpen(false); }}><Icon size={17}/><span>{label}</span><ChevronRight size={15}/></button>)}{q.trim().length >= 2 && searching && <div className="empty compact"><p>Buscando registros...</p></div>}{q.trim().length >= 2 && !searching && records.map((item, index) => <button key={`${item.id}-${item.label}-${index}`} type="button" onClick={() => { if (item.filters) localStorage.setItem("nexo-order-filters", JSON.stringify(item.filters)); onNavigate(item.id); setOpen(false); }}><Search size={17}/><span><b>{item.label}</b><small>{item.sub}</small></span><ChevronRight size={15}/></button>)}{q.trim().length >= 2 && !searching && !records.length && <div className="empty compact"><p>Nenhum registro encontrado.</p></div>}</div></Dialog>}
   </>;
 }
 function ProfileMenu({ user, onNavigate, onLogout }) {
   const [open, setOpen] = useState(false);
   const initials = (user.display_name || "NX").split(/\s+/).slice(0, 2).map((item) => item[0]).join("").toUpperCase();
-  return <div className="profile-wrap"><button className="profile profile-trigger" type="button" onClick={() => setOpen(!open)}><div className="avatar">{initials}</div><div><strong>{user.display_name}</strong><small>{user.role_name || (user.is_super_admin ? "Administrador" : "Operação")}</small></div><span>⌄</span></button>{open && <div className="profile-menu"><div className="profile-menu-head"><b>{user.display_name}</b><small>{user.email}</small></div><button type="button" onClick={() => { onNavigate("users"); setOpen(false); }}><Users size={16}/>Minha conta</button><button type="button" onClick={() => { onNavigate("settings"); setOpen(false); }}><ShieldCheck size={16}/>Segurança da conta</button><button type="button" onClick={onLogout}><LogOut size={16}/>Sair</button></div>}</div>;
+  return <div className="profile-wrap"><button className="profile profile-trigger" type="button" onClick={() => setOpen(!open)}><div className="avatar">{initials}</div><div><strong>{user.display_name}</strong><small>{user.role_name || (user.is_super_admin ? "Administrador" : "Operação")}</small></div><span>⌄</span></button>{open && <div className="profile-menu"><div className="profile-menu-head"><b>{user.display_name}</b><small>{user.email}</small></div><button type="button" onClick={() => { onNavigate("account"); setOpen(false); }}><Users size={16}/>Minha conta</button><button type="button" onClick={() => { onNavigate("settings"); setOpen(false); }}><ShieldCheck size={16}/>Segurança da conta</button><button type="button" onClick={onLogout}><LogOut size={16}/>Sair</button></div>}</div>;
 }
 function NotificationDrawer({ user }) {
   const [open, setOpen] = useState(false), [items, setItems] = useState([]), [error, setError] = useState(""), [loading, setLoading] = useState(false);
-  const load = () => { setLoading(true); api("/notifications").then((r) => setItems(r.data || [])).catch((e) => setError(e.message)).finally(() => setLoading(false)); };
+  const load = () => { setLoading(true); setError(""); api("/notifications").then((r) => setItems(r.data || [])).catch((e) => setError(e.message)).finally(() => setLoading(false)); };
+  useEffect(() => { load(); }, []);
   useEffect(() => { if (open) load(); }, [open]);
   const unread = items.filter((item) => !item.read_at).length;
-  return <><button className="icon-btn icon-button notification-button" type="button" aria-label="Notificações" onClick={() => setOpen(true)}><Bell size={18}/>{unread > 0 && <i>{unread}</i>}</button>{open && <div className="notification-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setOpen(false)}><aside className="notification-drawer"><div className="drawer-head"><div><h2>Notificações</h2><small>{unread ? `${unread} não lida(s)` : "Tudo em dia"}</small></div><button className="icon-btn" type="button" onClick={() => setOpen(false)} aria-label="Fechar"><X size={18}/></button></div><div className="drawer-actions"><button type="button" onClick={() => api("/notifications/read-all").then(load)}>Marcar todas como lidas</button></div><div className="drawer-body">{loading && <div className="empty compact"><p>Carregando notificações...</p></div>}{error && <div className="notice warn">Não foi possível carregar notificações.</div>}{!loading && !items.length && <div className="empty"><div className="empty-icon"><Bell size={20}/></div><h3>Nenhuma notificação</h3><p>Novos avisos da operação aparecerão aqui.</p></div>}{items.map((item) => <button className={`notification-item ${item.read_at ? "read" : "unread"}`} key={item.id} type="button" onClick={() => api(`/notifications/${item.id}/read`).then(load)}><span className="notification-dot"/><div><b>{item.title}</b><p>{item.body}</p><small>{new Date(item.created_at).toLocaleString("pt-BR")}</small></div></button>)}</div></aside></div>}</>;
+  return <><button className="icon-btn icon-button notification-button" type="button" aria-label="Notificações" onClick={() => setOpen(true)}><Bell size={18}/>{unread > 0 && <i>{unread}</i>}</button>{open && <div className="notification-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setOpen(false)}><aside className="notification-drawer"><div className="drawer-head"><div><h2>Notificações</h2><small>{unread ? `${unread} não lida(s)` : "Tudo em dia"}</small></div><button className="icon-btn" type="button" onClick={() => setOpen(false)} aria-label="Fechar"><X size={18}/></button></div><div className="drawer-actions"><button type="button" onClick={() => api("/notifications/read-all", { method: "POST" }).then(load)}>Marcar todas como lidas</button></div><div className="drawer-body">{loading && <div className="empty compact"><p>Carregando notificações...</p></div>}{error && <div className="notice warn">Não foi possível carregar notificações.</div>}{!loading && !items.length && <div className="empty"><div className="empty-icon"><Bell size={20}/></div><h3>Nenhuma notificação</h3><p>Novos avisos da operação aparecerão aqui.</p></div>}{items.map((item) => <button className={`notification-item ${item.read_at ? "read" : "unread"}`} key={item.id} type="button" onClick={() => api(`/notifications/${item.id}/read`, { method: "PATCH" }).then(load)}><span className="notification-dot"/><div><b>{item.title}</b><p>{item.body}</p><small>{new Date(item.created_at).toLocaleString("pt-BR")}</small></div></button>)}</div></aside></div>}</>;
 }
 function Modal({ title, onClose, children }) {
   return <Dialog title={title} onClose={onClose}>{children}</Dialog>;
@@ -1532,6 +1558,8 @@ function App() {
   let content =
     current === "dashboard" ? (
       <PreviewDashboard />
+    ) : current === "account" ? (
+      <AccountPage user={user} onUpdated={setUser} />
     ) : current === "settings" ? (
       <SettingsPage />
     ) : current === "design-system" ? (
@@ -1664,14 +1692,35 @@ function PreviewServiceOrdersPage({ operation }) {
     [status, setStatus] = useState(""),
     [regional, setRegional] = useState(""),
     [city, setCity] = useState(""),
-    [origin, setOrigin] = useState("");
+    [origin, setOrigin] = useState(""),
+    [reason, setReason] = useState(""),
+    [from, setFrom] = useState(""),
+    [to, setTo] = useState(""),
+    [options, setOptions] = useState({ regionals: [], cities: [], reasons: [], origins: [] });
   const pageTitle =
     operation === "installation" ? "Ordens de instalação" : "Mudanças de endereço";
-  const exportRows = () => {
+  const exportRows = async () => {
+    const all = [];
+    const first = new URLSearchParams({ operation, page: "1", limit: "100" });
+    if (q.trim()) first.set("q", q.trim());
+    if (status) first.set("status", status);
+    if (regional) first.set("regional", regional);
+    if (city) first.set("city", city);
+    if (origin) first.set("origin", origin);
+    if (reason) first.set("reason", reason);
+    if (from) first.set("from", `${from}T00:00:00.000Z`);
+    if (to) first.set("to", `${to}T23:59:59.999Z`);
+    const firstPage = await api(`/service-orders?${first}`);
+    all.push(...(firstPage.data || []));
+    for (let current = 2; current <= (firstPage.pages || 1); current += 1) {
+      first.set("page", String(current));
+      const next = await api(`/service-orders?${first}`);
+      all.push(...(next.data || []));
+    }
     const headers = ["Ordem", "Cliente", "Cidade", "Regional", "Situação", "Cadastro", "Origem"];
     const csv = [
       headers,
-      ...data.map((o) => [
+      ...all.map((o) => [
         o.external_id,
         o.customer_name || "",
         o.city || "",
@@ -1701,6 +1750,9 @@ function PreviewServiceOrdersPage({ operation }) {
     if (regional) p.set("regional", regional);
     if (city) p.set("city", city);
     if (origin) p.set("origin", origin);
+    if (reason) p.set("reason", reason);
+    if (from) p.set("from", `${from}T00:00:00.000Z`);
+    if (to) p.set("to", `${to}T23:59:59.999Z`);
     api(`/service-orders?${p}`)
       .then((r) => {
         setData(r.data || []);
@@ -1726,9 +1778,23 @@ function PreviewServiceOrdersPage({ operation }) {
   };
   useEffect(() => {
     document.title = `NEXO | ${pageTitle}`;
+    api(`/service-orders/options?operation=${operation}`).then((r) => setOptions(r.data || options)).catch(() => {});
+    try {
+      const saved = JSON.parse(localStorage.getItem("nexo-order-filters") || "null");
+      if (saved) {
+        if (saved.q) setQ(saved.q);
+        if (saved.status) setStatus(saved.status);
+        if (saved.regional) setRegional(saved.regional);
+        if (saved.city) setCity(saved.city);
+        if (saved.reason) setReason(saved.reason);
+        if (saved.from) setFrom(saved.from.slice(0, 10));
+        if (saved.to) setTo(saved.to.slice(0, 10));
+        localStorage.removeItem("nexo-order-filters");
+      }
+    } catch {}
     const timer = setTimeout(load, 280);
     return () => clearTimeout(timer);
-  }, [operation, page, status, q, regional]);
+  }, [operation, page, status, q, regional, city, origin, reason, from, to]);
   return (
     <>
       <div className="pagehead">
@@ -1812,9 +1878,19 @@ function PreviewServiceOrdersPage({ operation }) {
           </div>
           <select value={regional} onChange={(e) => { setRegional(e.target.value); setPage(1); }} aria-label="Filtrar por regional">
             <option value="">Todas as regionais</option>
-            {[...new Set(data.map((o) => o.regional).filter(Boolean))].map((item) => <option key={item} value={item}>{item}</option>)}
+            {options.regionals.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
-          <button className="btn" onClick={() => { setQ(""); setRegional(""); setCity(""); setOrigin(""); setPage(1); }}>
+          <select value={city} onChange={(e) => { setCity(e.target.value); setPage(1); }} aria-label="Filtrar por cidade">
+            <option value="">Todas as cidades</option>
+            {options.cities.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+          <select value={reason} onChange={(e) => { setReason(e.target.value); setPage(1); }} aria-label="Filtrar por motivo de fechamento">
+            <option value="">Todos os motivos</option>
+            {options.reasons.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+          <label className="field compact-field"><span>De</span><input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} /></label>
+          <label className="field compact-field"><span>Até</span><input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} /></label>
+          <button className="btn" onClick={() => { setQ(""); setRegional(""); setCity(""); setOrigin(""); setReason(""); setFrom(""); setTo(""); setPage(1); }}>
             Limpar filtros
           </button>
         </div>
@@ -2167,6 +2243,7 @@ function PreviewDashboard() {
     regions = data?.byRegional || [],
     cities = data?.byCity || [],
     reasons = data?.byCloseReason || [],
+    alertReasons = reasons.filter((item) => !String(item.close_reason || "").toLowerCase().includes("conclu")),
     closed = Number(t.completed_count || 0),
     total = Number(t.total_count || 0),
     other = Math.max(0, closed - Number(t.successful_count || 0)),
@@ -2285,7 +2362,7 @@ function PreviewDashboard() {
         <section className="card">
           <div className="card-head">
             <div>
-              <h2>Concluídas</h2>
+              <h2>Resultado das ordens</h2>
               <p>{closed || 0} ordens finalizadas</p>
             </div>
           </div>
@@ -2331,13 +2408,13 @@ function PreviewDashboard() {
           </div>
           <div className="chart-body preview-bars">
             {reasons.length ? (
-                reasons.filter((r) => !String(r.close_reason || "").toLowerCase().includes("conclu")).slice(0, 5).map((r) => (
+                alertReasons.slice(0, 5).map((r) => (
                 <div className="bar-row clickable" key={r.close_reason} onClick={() => { localStorage.setItem("nexo-order-filters", JSON.stringify({ status: "done", reason: r.close_reason, from: period.from, to: period.to })); window.dispatchEvent(new CustomEvent("nexo:navigate", { detail: "service-orders-installation" })); }}>
                   <span>{r.close_reason || "Não informado"}</span>
                   <div className="progress">
                     <i
                       style={{
-                        width: `${Math.max(3, Math.round((Number(r.total || 0) / Math.max(1, ...reasons.map((x) => Number(x.total || 0)))) * 100))}%`,
+                        width: `${Math.max(3, Math.round((Number(r.total || 0) / Math.max(1, ...alertReasons.map((x) => Number(x.total || 0)))) * 100))}%`,
                         background: "#c98331",
                       }}
                     />
@@ -2399,7 +2476,7 @@ function DetailField({ label, children }) {
   return <div><small>{label}</small><b>{children}</b></div>;
 }
 function ClockIcon() {
-  return <span className="preview-icon-clock">◷</span>;
+  return <Clock size={18} aria-hidden="true" />;
 }
 function formatNumber(value) {
   if (value === null || value === undefined || value === "") return "—";
@@ -2414,7 +2491,7 @@ function PreviewMetric({ title, value, desc, icon, tone, progress }) {
       </div>
       <strong>{typeof value === "number" ? formatNumber(value) : value}</strong>
       <small>{desc}</small>
-      {progress !== undefined && <div className="progress"><i style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} /></div>}
+      {progress !== undefined && <div className={`progress ${tone || ""}`}><i style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} /></div>}
     </div>
   );
 }
