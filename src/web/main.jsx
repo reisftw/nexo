@@ -32,6 +32,7 @@ import {
 import "./tokens.css";
 import "./styles.css";
 import "./preview-reference.css";
+import { Dialog } from "./components/Dialog.jsx";
 import {
   AdminRegionalsPageV2,
   AdminCitiesPage,
@@ -404,23 +405,46 @@ function PreviewModulePage({ title, description }) {
     </>
   );
 }
+function PreviewProtocolsPage() {
+  const [data, setData] = useState([]), [q, setQ] = useState(""), [loading, setLoading] = useState(true), [error, setError] = useState(""), [selected, setSelected] = useState(null);
+  const load = () => {
+    setLoading(true); setError("");
+    api(`/protocols?limit=100${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`)
+      .then((r) => setData(r.data || []))
+      .catch((e) => { setData([]); setError(e.message || "Não foi possível consultar os protocolos."); })
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => { document.title = "NEXO | Protocolos"; load(); }, []);
+  const groups = [
+    ["new", "Novas demandas"], ["in_progress", "Em análise"], ["blocked", "Em execução"], ["done", "Liberados"],
+  ];
+  return <>
+    <div className="pagehead"><div><h1>Protocolos</h1><p>Organize demandas, responsáveis e decisões da implantação.</p></div><div className="actions"><button className="btn" type="button" onClick={() => window.print()}><ClipboardList size={15}/>Exportar</button><button className="btn primary" type="button" onClick={load}><RefreshCw size={15}/>Atualizar</button></div></div>
+    <section className="card"><div className="filters"><div className="input-wrap"><Search size={15}/><input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && load()} placeholder="Buscar protocolo ou cliente"/></div><button className="btn" onClick={() => { setQ(""); load(); }}>Limpar filtros</button></div></section>
+    {error && <div className="notice warn">Não foi possível carregar os protocolos. Tente novamente.</div>}
+    <div className="board">{groups.map(([status, title]) => <section className="column" key={status}><div className="column-head"><h2>{title}</h2><span>{data.filter((item) => item.status === status).length}</span></div><div className="column-body">{data.filter((item) => item.status === status).map((item) => <button className="ticket" key={item.id} onClick={() => setSelected(item)}><div><strong>{item.protocol_number}</strong><span>{item.title}</span></div><small>{item.regional || "Sem regional"} · {item.priority || "Prioridade não informada"}</small></button>)}{!loading && !data.some((item) => item.status === status) && <div className="empty compact"><p>Nenhum protocolo nesta etapa.</p></div>}</div></section>)}</div>
+    {selected && <Dialog title={`Protocolo ${selected.protocol_number}`} subtitle={selected.title} onClose={() => setSelected(null)}><div className="detail-grid"><DetailField label="Regional">{selected.regional || "Não vinculada"}</DetailField><DetailField label="Situação">{selected.status || "Não informada"}</DetailField><DetailField label="Prioridade">{selected.priority || "Não informada"}</DetailField><DetailField label="Criado em">{selected.created_at ? new Date(selected.created_at).toLocaleString("pt-BR") : "—"}</DetailField></div></Dialog>}
+  </>;
+}
+function PreviewAnalyticsPage({ type }) {
+  const [data, setData] = useState(null), [error, setError] = useState("");
+  const config = {
+    communication: ["Comunicação", "Acompanhe os comunicados e os eventos de integração."],
+    requests: ["Solicitações", "Organize solicitações abertas e encaminhamentos da operação."],
+    projects: ["Projetos", "Planeje frentes de implantação e acompanhe seus avanços."],
+    activities: ["Atividades", "Veja as atividades recentes e os próximos pontos de atenção."],
+    quality: ["Qualidade e SLA", "Monitore os motivos de fechamento e a qualidade da execução."],
+    capacity: ["Capacidade", "Compare a distribuição das ordens por regional."],
+    reports: ["Relatórios", "Exporte indicadores consolidados do NEXO."],
+  }[type];
+  const load = () => api("/operations/summary?from=2024-01-01").then((r) => setData(r.data)).catch((e) => setError(e.message));
+  useEffect(() => { document.title = `NEXO | ${config[0]}`; load(); }, [type]);
+  const totals = data?.totals || {}, regional = data?.byRegional || [], reasons = data?.byCloseReason || [];
+  const cards = type === "quality" ? [["Ordens avaliadas", totals.total_count], ["Concluídas", totals.completed_count], ["Alertas de fechamento", totals.alerts_count], ["Taxa de conclusão", totals.total_count ? `${Math.round((Number(totals.completed_count || 0) / Number(totals.total_count)) * 100)}%` : "—"]] : [["Total no histórico", totals.total_count], ["Em aberto", totals.open_count], ["Concluídas", totals.completed_count], ["Alertas", totals.alerts_count]];
+  return <><div className="pagehead"><div><h1>{config[0]}</h1><p>{config[1]}</p></div><div className="actions"><button className="btn" onClick={() => window.print()}><ClipboardList size={15}/>Exportar</button><button className="btn primary" onClick={load}><RefreshCw size={15}/>Atualizar</button></div></div><div className="grid kpis">{cards.map(([label, value], index) => <PreviewMetric key={label} title={label} value={typeof value === "number" ? formatNumber(value) : value || "—"} desc="Dados reais do NEXO" icon={[<ClipboardList/>, <ClockIcon/>, <CheckCircle2/>, <ShieldCheck/>][index]} tone={["blue", "amber", "green", "rose"][index]}/>)}</div>{error && <div className="notice warn">Não foi possível consolidar os dados agora.</div>}<div className="grid dashboard-row"><section className="card"><div className="card-head"><div><h2>{type === "quality" ? "Motivos de fechamento" : "Distribuição por regional"}</h2><p>Informações sincronizadas do HubSoft</p></div></div><div className="chart-body preview-bars">{type === "quality" ? (reasons.length ? reasons.map((item) => <div className="bar-row" key={item.close_reason}><span>{item.close_reason}</span><div className="progress"><i style={{width: `${Math.max(3, Math.min(100, Number(item.total || 0) / Math.max(1, ...reasons.map((x) => Number(x.total || 0))) * 100))}%`}}/></div><b>{formatNumber(item.total)}</b></div>) : <Empty title="Sem motivos de fechamento" description="Nenhuma ordem concluída foi consolidada."/>) : (regional.length ? regional.map((item) => <div className="bar-row" key={item.regional}><span>{item.regional}</span><div className="progress"><i style={{width: `${Math.max(3, Math.min(100, Number(item.total || 0) / Math.max(1, ...regional.map((x) => Number(x.total || 0))) * 100))}%`}}/></div><b>{formatNumber(item.total)}</b></div>) : <Empty title="Sem dados de regional" description="Aguarde a sincronização do HubSoft."/>)}</div></section><section className="card"><div className="card-head"><div><h2>{type === "reports" ? "Resumo exportável" : "Estado da operação"}</h2><p>Sem dados fictícios</p></div></div><div className="empty"><div className="empty-icon"><Boxes size={22}/></div><h3>{data ? "Dados disponíveis" : "Aguardando consolidação"}</h3><p>{data ? "Use os indicadores e a distribuição para orientar a tratativa." : "Atualize quando a integração estiver disponível."}</p></div></section></div></>;
+}
 function Modal({ title, onClose, children }) {
-  return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div className="modal-card">
-        <div className="modal-head">
-          <h3>{title}</h3>
-          <button className="icon-button" onClick={onClose}>
-            <X size={17} />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
+  return <Dialog title={title} onClose={onClose}>{children}</Dialog>;
 }
 function Metric({ label, value, tone }) {
   return (
@@ -790,6 +814,7 @@ function ServiceOrdersPage({ operation }) {
     [total, setTotal] = useState(0),
     [loading, setLoading] = useState(true),
     [selected, setSelected] = useState(null),
+    [modalTab, setModalTab] = useState("Resumo"),
     [q, setQ] = useState(""),
     [status, setStatus] = useState("");
   const load = () => {
@@ -1500,8 +1525,12 @@ function ProtocolsPage() {
 function App() {
   const [user, setUser] = useState(undefined),
     [current, setCurrent] = useState("dashboard"),
-    [collapsed, setCollapsed] = useState(false),
+    [sidebarOpen, setSidebarOpen] = useState(false),
     [globalSearch, setGlobalSearch] = useState("");
+  const navigate = (id) => {
+    setCurrent(id);
+    setSidebarOpen(false);
+  };
   useEffect(() => {
     api("/auth/me")
       .then((r) => setUser(r.user))
@@ -1534,20 +1563,19 @@ function App() {
     ) : current === "users" ? (
       <UsersPage />
     ) : current === "protocols" ? (
-      <ProtocolsPage />
+      <PreviewProtocolsPage />
     ) : current === "service-orders-installation" ? (
       <PreviewServiceOrdersPage operation="installation" />
     ) : current === "service-orders-address" ? (
       <PreviewServiceOrdersPage operation="address_change" />
+    ) : ["communication", "requests", "projects", "activities", "quality", "capacity", "reports"].includes(current) ? (
+      <PreviewAnalyticsPage type={current} />
     ) : (
-      <PreviewModulePage
-        title={item[0]}
-        description="Consulte, filtre e acompanhe esta etapa da operação de implantação."
-      />
+      <PreviewModulePage title={item[0]} description="Consulte, filtre e acompanhe esta etapa da operação de implantação." />
     );
   return (
-    <div className={`app ${collapsed ? "collapsed" : ""}`}>
-      <aside>
+    <div className="app">
+      <aside id="sidebar" className={sidebarOpen ? "open" : ""}>
         <div className="brand">
           <img src="/nexo-logo.png" alt="NEXO" />
           <span>Gestão de implantação</span>
@@ -1564,9 +1592,9 @@ function App() {
           <span className="nav-label">OPERAÇÃO</span>
           {nav.slice(0, 6).map(([l, I, id]) => (
             <button
-              className={current === id ? "active" : ""}
+              className={`nav-item ${current === id ? "active" : ""}`}
               key={id}
-              onClick={() => setCurrent(id)}
+              onClick={() => navigate(id)}
             >
               <I size={17} />
               <span>{l}</span>
@@ -1575,9 +1603,9 @@ function App() {
           <span className="nav-label">IMPLANTAÇÃO</span>
           {nav.slice(6).map(([l, I, id]) => (
             <button
-              className={current === id ? "active" : ""}
+              className={`nav-item ${current === id ? "active" : ""}`}
               key={id}
-              onClick={() => setCurrent(id)}
+              onClick={() => navigate(id)}
             >
               <I size={17} />
               <span>{l}</span>
@@ -1586,9 +1614,9 @@ function App() {
           <span className="nav-label">ADMINISTRAÇÃO</span>
           {admin.map(([l, I, id]) => (
             <button
-              className={current === id ? "active" : ""}
+              className={`nav-item ${current === id ? "active" : ""}`}
               key={id}
-              onClick={() => setCurrent(id)}
+              onClick={() => navigate(id)}
             >
               <I size={17} />
               <span>{l}</span>
@@ -1607,10 +1635,10 @@ function App() {
         <header className="topbar">
           <button
              className="icon-btn mobile-toggle icon-button menu-toggle"
-            onClick={() => setCollapsed(!collapsed)}
-            aria-label={collapsed ? "Abrir menu" : "Fechar menu"}
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label={sidebarOpen ? "Fechar menu" : "Abrir menu"}
           >
-            {collapsed ? <Menu size={19} /> : <X size={19} />}
+            {sidebarOpen ? <X size={19} /> : <Menu size={19} />}
           </button>
           <div className="crumb">
             NEXO <span>/</span> <b>{item[0]}</b>
@@ -1666,9 +1694,11 @@ function PreviewServiceOrdersPage({ operation }) {
     [page, setPage] = useState(1),
     [pages, setPages] = useState(1),
     [total, setTotal] = useState(0),
-    [counts, setCounts] = useState({ all: 0, open: 0, done: 0, not_done: 0 }),
+    [counts, setCounts] = useState({ all: null, open: null, done: null, not_done: null }),
     [loading, setLoading] = useState(true),
+    [error, setError] = useState(""),
     [selected, setSelected] = useState(null),
+    [modalTab, setModalTab] = useState("Resumo"),
     [q, setQ] = useState(""),
     [status, setStatus] = useState(""),
     [regional, setRegional] = useState(""),
@@ -1699,6 +1729,7 @@ function PreviewServiceOrdersPage({ operation }) {
   };
   const load = () => {
     setLoading(true);
+    setError("");
     const p = new URLSearchParams({
       operation,
       page: String(page),
@@ -1726,13 +1757,16 @@ function PreviewServiceOrdersPage({ operation }) {
         (v) =>
           v && setCounts({ all: v[0], open: v[1], done: v[2], not_done: v[3] }),
       )
-      .catch(() => setData([]))
+      .catch((e) => {
+        setData([]);
+        setError(e.message || "Não foi possível consultar as ordens.");
+      })
       .finally(() => setLoading(false));
   };
   useEffect(() => {
     document.title = `NEXO | ${pageTitle}`;
     load();
-  }, [operation, page, status]);
+  }, [operation, page, status, q, regional]);
   return (
     <>
       <div className="pagehead">
@@ -1783,8 +1817,9 @@ function PreviewServiceOrdersPage({ operation }) {
           tone="rose"
         />
       </div>
-      <section className="card preview-orders">
-        <div className="tabs preview-tabs">
+      {error && <div className="notice warn">Não foi possível carregar esta página. Verifique a conexão e tente novamente.</div>}
+      <section className="card">
+        <div className="tabs">
           {[
             ["", "Todas", counts.all],
             ["open", "Em aberto", counts.open],
@@ -1799,12 +1834,12 @@ function PreviewServiceOrdersPage({ operation }) {
                 setPage(1);
               }}
             >
-              {l} ({c})
+              {l} ({c ?? "—"})
             </button>
           ))}
         </div>
-        <div className="preview-order-controls">
-          <div className="preview-order-search">
+        <div className="filters">
+          <div className="input-wrap">
             <Search size={15} />
             <input
               value={q}
@@ -1841,6 +1876,7 @@ function PreviewServiceOrdersPage({ operation }) {
                   onClick={() =>
                     api(`/service-orders/${o.id}`).then((r) =>
                       setSelected(r.data),
+                      setModalTab("Resumo"),
                     )
                   }
                 >
@@ -1923,67 +1959,27 @@ function PreviewServiceOrdersPage({ operation }) {
           onClose={() => setSelected(null)}
         >
           <div className="preview-modal-status">
-            <span className="tag amber">
+            <span className={`tag ${orderStatusTone(selected.status)}`}>
               {selected.status_label || "Pendente"}
             </span>
           </div>
           <div className="preview-modal-tabs">
-            <button className="active">Resumo</button>
-            <button>Histórico</button>
-            <button>Evidências</button>
+            {["Resumo", "Histórico", "Evidências"].map((tab) => (
+              <button className={modalTab === tab ? "active" : ""} key={tab} onClick={() => setModalTab(tab)}>{tab}</button>
+            ))}
           </div>
-          <div className="detail-grid">
-            <strong>Cliente</strong>
-            <span>
-              {selected.client_code || "—"} · {selected.customer_name || "—"}
-            </span>
-            <strong>Origem</strong>
-            <span>{selected.source || "HubSoft"}</span>
-            <strong>Regional</strong>
-            <span>{selected.regional || "Não vinculada"}</span>
-            <strong>Cidade</strong>
-            <span>{selected.city || "Não identificada"}</span>
-            <strong>Situação</strong>
-            <span>{selected.status_label || "Pendente"}</span>
-            <strong>Tipo de serviço</strong>
-            <span>
-              {operation === "installation"
-                ? "Instalação"
-                : "Mudança de endereço"}
-            </span>
-            <strong>Motivo de fechamento</strong>
-            <span>{selected.close_reason || "Não finalizada"}</span>
-            <strong>Cadastro</strong>
-            <span>
-              {selected.source_created_at
-                ? new Date(selected.source_created_at).toLocaleString("pt-BR")
-                : "—"}
-            </span>
-          </div>
-          <div className="evidence-section">
-            <h4>Evidências</h4>
-            {selected.evidence?.length ? (
-              selected.evidence.map((item, i) => (
-                <div className="evidence-item" key={i}>
-                  <strong>
-                    {item.failed
-                      ? "Auditoria com falha"
-                      : "Evidência registrada"}
-                  </strong>
-                  <small>
-                    {item.closed
-                      ? new Date(item.closed).toLocaleString("pt-BR")
-                      : "Data não informada"}
-                  </small>
-                  <p>{item.evidence?.text || "Sem relato textual."}</p>
-                </div>
-              ))
-            ) : (
-              <p className="muted">
-                Nenhuma evidência encontrada para esta ordem.
-              </p>
-            )}
-          </div>
+          {modalTab === "Resumo" && <div className="detail-grid">
+            <DetailField label="Cliente">{selected.client_code || "—"} · {selected.customer_name || "—"}</DetailField>
+            <DetailField label="Origem">{selected.source || "HubSoft"}</DetailField>
+            <DetailField label="Regional">{selected.regional || "Não vinculada"}</DetailField>
+            <DetailField label="Cidade">{selected.city || "Não identificada"}</DetailField>
+            <DetailField label="Situação">{selected.status_label || "Pendente"}</DetailField>
+            <DetailField label="Tipo de serviço">{operation === "installation" ? "Instalação" : "Mudança de endereço"}</DetailField>
+            <DetailField label="Motivo de fechamento">{selected.close_reason || "Não finalizada"}</DetailField>
+            <DetailField label="Cadastro">{selected.source_created_at ? new Date(selected.source_created_at).toLocaleString("pt-BR") : "—"}</DetailField>
+          </div>}
+          {modalTab === "Histórico" && <div className="timeline"><div className="timeline-item"><b>Ordem sincronizada</b><small>{selected.source_created_at ? new Date(selected.source_created_at).toLocaleString("pt-BR") : "Data não informada"} · HubSoft</small></div>{selected.source_closed_at && <div className="timeline-item"><b>Ordem encerrada</b><small>{new Date(selected.source_closed_at).toLocaleString("pt-BR")}</small></div>}</div>}
+          {modalTab === "Evidências" && <div className="evidence-section"><h4>Evidências</h4>{selected.evidence?.length ? selected.evidence.map((item, i) => <div className="evidence-item" key={i}><strong>{item.failed ? "Auditoria com falha" : "Evidência registrada"}</strong><small>{item.closed ? new Date(item.closed).toLocaleString("pt-BR") : "Data não informada"}</small><p>{item.evidence?.text || "Sem relato textual."}</p></div>) : <p className="muted">Nenhuma evidência encontrada para esta ordem.</p>}</div>}
         </Modal>
       )}
     </>
@@ -2245,14 +2241,14 @@ function PreviewDashboard() {
       <div className="grid kpis">
         <PreviewMetric
           title="Ordens carregadas"
-          value={total || "—"}
+          value={data ? formatNumber(total) : "—"}
           desc="Histórico importado do HubSoft"
           icon={<ClipboardList />}
           tone="blue"
         />
         <PreviewMetric
           title="Finalizadas"
-          value={closed || "—"}
+          value={data ? formatNumber(closed) : "—"}
           desc={
             total
               ? `${Math.round((closed / total) * 100)}% das ordens carregadas`
@@ -2260,17 +2256,19 @@ function PreviewDashboard() {
           }
           icon={<CheckCircle2 />}
           tone="green"
+          progress={total ? (closed / total) * 100 : 0}
         />
         <PreviewMetric
           title="Em aberto"
-          value={t.open_count ?? "—"}
+          value={data ? formatNumber(t.open_count || 0) : "—"}
           desc="Em acompanhamento"
           icon={<ClockIcon />}
           tone="amber"
+          progress={total ? (Number(t.open_count || 0) / total) * 100 : 0}
         />
         <PreviewMetric
           title="Alertas de fechamento"
-          value={t.alerts_count ?? "—"}
+          value={data ? formatNumber(t.alerts_count || 0) : "—"}
           desc="Motivos para validação"
           icon={<ShieldCheck />}
           tone="rose"
@@ -2302,7 +2300,7 @@ function PreviewDashboard() {
                       }}
                     />
                   </div>
-                  <b>{r.total}</b>
+                  <b>{formatNumber(r.total)}</b>
                 </div>
               ))
             ) : (
@@ -2416,18 +2414,32 @@ function PreviewDashboard() {
     </>
   );
 }
+function orderStatusTone(status) {
+  if (["done", "completed"].includes(status)) return "green";
+  if (["cancelled", "not_done"].includes(status)) return "rose";
+  if (status === "open") return "amber";
+  return "blue";
+}
+function DetailField({ label, children }) {
+  return <div><small>{label}</small><b>{children}</b></div>;
+}
 function ClockIcon() {
   return <span className="preview-icon-clock">◷</span>;
 }
-function PreviewMetric({ title, value, desc, icon, tone }) {
+function formatNumber(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  return new Intl.NumberFormat("pt-BR").format(Number(value));
+}
+function PreviewMetric({ title, value, desc, icon, tone, progress }) {
   return (
-    <div className={`card metric preview-metric ${tone}`}>
+    <div className="card metric">
       <div className="metric-top">
         <span>{title}</span>
-        <span className="metric-icon">{icon}</span>
+        <span className={`metric-icon ${tone || ""}`}>{icon}</span>
       </div>
-      <strong>{value}</strong>
+      <strong>{typeof value === "number" ? formatNumber(value) : value}</strong>
       <small>{desc}</small>
+      {progress !== undefined && <div className="progress"><i style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} /></div>}
     </div>
   );
 }
@@ -3106,7 +3118,7 @@ function Dashboard() {
                     }}
                   />
                 </div>
-                <b>{r.total}</b>
+                <b>{formatNumber(r.total)}</b>
               </div>
             ))
           ) : (
