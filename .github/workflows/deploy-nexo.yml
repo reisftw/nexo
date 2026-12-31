@@ -63,6 +63,7 @@ jobs:
             cat /tmp/nexo-revo-sync-$sha.log
             exit 1
           fi
+          cat /tmp/nexo-revo-sync-$sha.log
           chown -R nexo:nexo "$release"
           chmod -R a+rX "$release"
           ln -sfn "$release" /opt/nexo/current
