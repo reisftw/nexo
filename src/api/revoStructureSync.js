@@ -79,7 +79,7 @@ async function upsertStructure(client, sourceData) {
     const result = await client.query(`INSERT INTO regional_responsibles(regional_id,name,email,phone,role,team_type,active,source_payload,source_id,source_system,source_updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'revo',$10) ON CONFLICT DO NOTHING RETURNING id`, [regionalId,name,clean(row.email),clean(row.telefone || row.phone),shape.role,shape.teamType,row.ativo !== false && row.active !== false,JSON.stringify(payload),id || null,sourceTime(row) || null]);
     if (!result.rows[0] && id) await client.query(`UPDATE regional_responsibles SET name=$1,email=$2,phone=$3,role=$4,team_type=$5,active=$6,source_payload=$7,source_updated_at=$8,updated_at=now() WHERE source_system='revo' AND source_id=$9 AND manual_override=false`, [name,clean(row.email),clean(row.telefone || row.phone),shape.role,shape.teamType,row.ativo !== false && row.active !== false,JSON.stringify(payload),sourceTime(row) || null,id]);
     const config = teamConfigs.get(regionalId) || { delivery: { lider: {}, supervisor: {}, backoffices: [] }, field_service: { lider: {}, supervisor: {}, backoffices: [] } };
-    const person = { nome, email: clean(row.email), telefone: clean(row.telefone || row.phone), cidades: shape.cities };
+    const person = { nome: name, email: clean(row.email), telefone: clean(row.telefone || row.phone), cidades: shape.cities };
     if (shape.role === 'lider' || shape.role === 'supervisor') config[shape.teamType][shape.role] = person;
     else config[shape.teamType].backoffices.push(person);
     teamConfigs.set(regionalId, config);
