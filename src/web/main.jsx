@@ -480,13 +480,6 @@ function DashboardLegacy() {
     document.title = "NEXO | Visão geral";
     load();
   }, []);
-  useEffect(() => {
-    const close = (event) => event.key === "Escape" && setSidebarOpen(false);
-    const previousOverflow = document.body.style.overflow;
-    if (sidebarOpen) document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", close);
-    return () => { window.removeEventListener("keydown", close); document.body.style.overflow = previousOverflow; };
-  }, [sidebarOpen]);
   const totals = data?.totals || {},
     regions = data?.byRegional || [],
     cities = data?.byCity || [],
@@ -1555,10 +1548,20 @@ function App() {
     api("/auth/me")
       .then((r) => setUser(r.user))
       .catch(() => setUser(null));
-    const go = (e) => setCurrent(e.detail);
+    const go = (e) => { setCurrent(e.detail); setSidebarOpen(false); };
     window.addEventListener("nexo:navigate", go);
     return () => window.removeEventListener("nexo:navigate", go);
   }, []);
+  useEffect(() => {
+    const close = (event) => event.key === "Escape" && setSidebarOpen(false);
+    const previousOverflow = document.body.style.overflow;
+    if (sidebarOpen) document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("keydown", close);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [sidebarOpen]);
   if (user === undefined)
     return (
       <div className="loading-screen">
