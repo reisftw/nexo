@@ -3,8 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { withClient } from "./db.js";
 
-const sourceRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const migrationsDir = path.resolve(sourceRoot, "..", "migrations");
+const migrationsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "migrations");
 const files = (await fs.readdir(migrationsDir)).filter((name) => /^\d+_.*\.sql$/.test(name)).sort();
 
 await withClient(async (client) => {
