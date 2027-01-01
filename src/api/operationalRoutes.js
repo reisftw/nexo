@@ -1,8 +1,13 @@
 import express from 'express';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
 
 export function createOperationalRoutes({ query, requireAuth, requirePermission }) {
   const router = express.Router();
   const regionalAllowed = (user, regionalId) => user.is_super_admin || !regionalId || (user.regional_ids || []).includes(String(regionalId));
+  const uploadRoot = process.env.NEXO_UPLOAD_DIR || path.resolve(process.cwd(), 'storage/attachments');
+  const allowedMime = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'text/plain', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword']);
   router.get('/options', requireAuth, requirePermission('dashboard.view'), async (req, res) => {
     const [regionals, cities, users, protocols, orders, teams] = await Promise.all([
       query('SELECT id,name FROM regionals WHERE active=true ORDER BY name'),
@@ -123,6 +128,33 @@ export function createOperationalRoutes({ query, requireAuth, requirePermission 
     const { rows } = await query('INSERT INTO communication_replies(communication_id,author_id,body) VALUES($1,$2,$3) RETURNING *', [req.params.id, req.user.id, body]);
     await query("UPDATE communications SET status='answered',updated_at=now(),updated_by=$1 WHERE id=$2", [req.user.id, req.params.id]);
     res.status(201).json({ data: rows[0] });
+  });
+  router.post('/attachments', requireAuth, requirePermission('projects.manage'), async (req, res) => {
+    const entityType = String(req.body?.entity_type || '');
+    const entityId = String(req.body?.entity_id || '');
+    const name = String(req.body?.name || '').trim().replace(/[^\w. ()-]/g, '_').slice(0, 180);
+    const mime = String(req.body?.mime_type || 'application/octet-stream');
+    const encoded = String(req.body?.data || '').replace(/^data:[^;]+;base64,/, '');
+    if (!['protocol', 'request', 'communication'].includes(entityType) || !entityId || !name || !allowedMime.has(mime) || !encoded) return res.status(400).json({ error: 'INVALID_ATTACHMENT' });
+    const buffer = Buffer.from(encoded, 'base64');
+    if (!buffer.length || buffer.length > 5 * 1024 * 1024) return res.status(413).json({ error: 'ATTACHMENT_TOO_LARGE' });
+    const table = { protocol: 'protocols', request: 'requests', communication: 'communications' }[entityType];
+    const found = (await query(`SELECT id,regional_id,created_by,${entityType === 'communication' ? 'recipient_id' : 'NULL::uuid recipient_id'} FROM ${table} WHERE id=$1`, [entityId])).rows[0];
+    if (!found) return res.status(404).json({ error: 'ENTITY_NOT_FOUND' });
+    if (!req.user.is_super_admin && found.regional_id && !regionalAllowed(req.user, found.regional_id) && found.created_by !== req.user.id && found.recipient_id !== req.user.id) return res.status(403).json({ error: 'FORBIDDEN' });
+    const storageKey = `${crypto.randomUUID()}-${name}`;
+    await fs.mkdir(uploadRoot, { recursive: true });
+    await fs.writeFile(path.join(uploadRoot, storageKey), buffer, { flag: 'wx' });
+    const row = (await query('INSERT INTO operational_attachments(entity_type,entity_id,original_name,mime_type,size_bytes,storage_key,uploaded_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,original_name,mime_type,size_bytes,created_at', [entityType, entityId, name, mime, buffer.length, storageKey, req.user.id])).rows[0];
+    res.status(201).json({ data: row });
+  });
+  router.get('/attachments/:id', requireAuth, requirePermission('dashboard.view'), async (req, res) => {
+    const row = (await query('SELECT * FROM operational_attachments WHERE id=$1', [req.params.id])).rows[0];
+    if (!row) return res.status(404).json({ error: 'ATTACHMENT_NOT_FOUND' });
+    const table = { protocol: 'protocols', request: 'requests', communication: 'communications' }[row.entity_type];
+    const found = (await query(`SELECT regional_id,created_by,${row.entity_type === 'communication' ? 'recipient_id' : 'NULL::uuid recipient_id'} FROM ${table} WHERE id=$1`, [row.entity_id])).rows[0];
+    if (!found || (!req.user.is_super_admin && found.regional_id && !regionalAllowed(req.user, found.regional_id) && found.created_by !== req.user.id && found.recipient_id !== req.user.id)) return res.status(403).json({ error: 'FORBIDDEN' });
+    try { const content = await fs.readFile(path.join(uploadRoot, row.storage_key)); res.setHeader('Content-Type', row.mime_type); res.setHeader('Content-Disposition', `attachment; filename="${row.original_name.replace(/"/g, '')}"`); res.send(content); } catch { res.status(404).json({ error: 'ATTACHMENT_FILE_NOT_FOUND' }); }
   });
   router.get('/notifications', requireAuth, async (req, res) => {
     const { rows } = await query('SELECT id,title,body,related_type,related_id,read_at,created_at FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50', [req.user.id]);
