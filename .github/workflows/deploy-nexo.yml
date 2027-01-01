@@ -19,5 +19,59 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: tar --exclude=node_modules --exclude=.git -czf nexo-release.tar.gz .
-      - run: echo 'Publishing requires the approved NEXO deployment connector and protected environment secret.'
+      - run: tar --exclude=node_modules --exclude=.git -czf /tmp/nexo-release.tar.gz .
+      - name: Configure SSH
+        shell: bash
+        env:
+          NEXO_SSH_KEY: ${{ secrets.NEXO_SSH_KEY }}
+          NEXO_SSH_HOST: ${{ secrets.NEXO_SSH_HOST }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$NEXO_SSH_KEY" > ~/.ssh/nexo_deploy
+          chmod 600 ~/.ssh/nexo_deploy
+          ssh-keyscan -H "$NEXO_SSH_HOST" >> ~/.ssh/known_hosts
+      - name: Publish isolated NEXO release
+        shell: bash
+        env:
+          NEXO_SSH_HOST: ${{ secrets.NEXO_SSH_HOST }}
+          NEXO_SSH_USER: ${{ secrets.NEXO_SSH_USER }}
+          RELEASE_SHA: ${{ inputs.ref }}
+        run: |
+          scp -i ~/.ssh/nexo_deploy /tmp/nexo-release.tar.gz "$NEXO_SSH_USER@$NEXO_SSH_HOST:/tmp/nexo-release-$RELEASE_SHA.tar.gz"
+          ssh -i ~/.ssh/nexo_deploy "$NEXO_SSH_USER@$NEXO_SSH_HOST" bash -s -- "$RELEASE_SHA" <<'REMOTE'
+          set -euo pipefail
+          sha="$1"
+          release="/opt/nexo/releases/$sha"
+          install -d "$release"
+          tar -xzf "/tmp/nexo-release-$sha.tar.gz" -C "$release"
+          cd "$release"
+          npm ci --omit=dev --ignore-scripts >/tmp/nexo-npm-$sha.log 2>&1
+          chmod -R a+rX "$release"
+          chmod o+x /opt/nexo /opt/nexo/releases
+          db_url="$(grep '^DATABASE_URL=' /opt/nexo/shared/nexo.env | cut -d= -f2-)"
+          db_name="${db_url##*/}"
+          db_name="${db_name%%\?*}"
+          install -d -m 750 /opt/nexo/backups
+          sudo -u postgres pg_dump --format=custom "$db_name" > "/opt/nexo/backups/pre-$sha.dump"
+          find /opt/nexo/backups -type f -name 'pre-*.dump' -printf '%T@ %p\n' | sort -nr | tail -n +4 | cut -d' ' -f2- | xargs -r rm -f
+          sudo -u postgres env DATABASE_URL="postgresql://postgres@/$db_name?host=%2Fvar%2Frun%2Fpostgresql" npm run migrate:prod >/tmp/nexo-migrate-$sha.log 2>&1
+          set -a
+          . /opt/nexo/shared/nexo.env
+          set +a
+          test -n "${RETIRADAS_DATABASE_URL:-}" || { echo "RETIRADAS_DATABASE_URL is required for the read-only REVO import"; exit 1; }
+          grep -q '^NEXO_REVO_SYNC_ENABLED=' /opt/nexo/shared/nexo.env || printf '\nNEXO_REVO_SYNC_ENABLED=1\nNEXO_REVO_SYNC_INTERVAL_MS=21600000\n' >> /opt/nexo/shared/nexo.env
+          if ! sudo -u nexo env DATABASE_URL="$DATABASE_URL" RETIRADAS_DATABASE_URL="$RETIRADAS_DATABASE_URL" node "$release/dist/server/scripts/syncRevoStructure.js" >/tmp/nexo-revo-sync-$sha.log 2>&1; then
+            cat /tmp/nexo-revo-sync-$sha.log
+            exit 1
+          fi
+          cat /tmp/nexo-revo-sync-$sha.log
+          chown -R nexo:nexo "$release"
+          chmod -R a+rX "$release"
+          ln -sfn "$release" /opt/nexo/current
+          systemctl restart nexo-api.service
+          systemctl restart nexo-worker.service
+          sleep 2
+          systemctl is-active --quiet nexo-api.service
+          systemctl is-active --quiet nexo-worker.service
+          curl -fsS http://127.0.0.1:18520/api/health
+          REMOTE

@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "dist/server",
+    "rootDir": "src",
+    "allowJs": true,
+    "checkJs": false,
+    "declaration": true,
+    "sourceMap": true,
+    "types": ["node", "express", "pg"]
+  },
+  "include": ["src/api/**/*.ts", "src/api/**/*.js", "src/worker/**/*.ts", "src/worker/**/*.js", "src/scripts/**/*.ts", "src/scripts/**/*.js", "src/shared/**/*.ts"]
+}

@@ -1,0 +1,10 @@
+ALTER TABLE cities ADD COLUMN IF NOT EXISTS city_type text NOT NULL DEFAULT 'Comum';
+ALTER TABLE regionals ADD COLUMN IF NOT EXISTS team_config jsonb NOT NULL DEFAULT '{"delivery":{"lider":{},"backoffices":[],"supervisor":{}},"field_service":{"lider":{},"backoffices":[],"supervisor":{}}}'::jsonb;
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true;
+ALTER TABLE permissions ADD COLUMN IF NOT EXISTS label text NOT NULL DEFAULT '';
+ALTER TABLE permissions ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
+ALTER TABLE permissions ADD COLUMN IF NOT EXISTS section text NOT NULL DEFAULT 'Geral';
+ALTER TABLE permissions ADD COLUMN IF NOT EXISTS feature text NOT NULL DEFAULT '';
+ALTER TABLE permissions ADD COLUMN IF NOT EXISTS action text NOT NULL DEFAULT 'view';
+UPDATE permissions SET label=INITCAP(REPLACE(code,'.',' ')),feature=split_part(code,'.',1),action=CASE WHEN code LIKE '%.manage' THEN 'manage' ELSE 'view' END WHERE label='';
