@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Copy, Mail, MapPin, Pencil, Phone, Plus, Save, Trash2, Users, Wifi } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, Mail, MapPin, Pencil, Phone, Plus, Save, Search, Trash2, Users, Wifi } from "lucide-react";
 import { Dialog } from "./Dialog.jsx";
 
 async function call(path, options = {}) { const response = await fetch(`/api${path}`, { credentials: "include", headers: { "Content-Type": "application/json" }, ...options }); const body = await response.json().catch(() => ({})); if (!response.ok) throw Error(body?.error || `HTTP_${response.status}`); return body; }
