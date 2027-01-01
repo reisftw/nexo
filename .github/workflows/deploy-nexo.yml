@@ -54,13 +54,13 @@ jobs:
           install -d -m 750 /opt/nexo/backups
           sudo -u postgres pg_dump --format=custom "$db_name" > "/opt/nexo/backups/pre-$sha.dump"
           find /opt/nexo/backups -type f -name 'pre-*.dump' -printf '%T@ %p\n' | sort -nr | tail -n +4 | cut -d' ' -f2- | xargs -r rm -f
-          sudo -u postgres env DATABASE_URL="postgresql://postgres@/$db_name?host=%2Fvar%2Frun%2Fpostgresql" npm run migrate >/tmp/nexo-migrate-$sha.log 2>&1
+          sudo -u postgres env DATABASE_URL="postgresql://postgres@/$db_name?host=%2Fvar%2Frun%2Fpostgresql" npm run migrate:prod >/tmp/nexo-migrate-$sha.log 2>&1
           set -a
           . /opt/nexo/shared/nexo.env
           set +a
           test -n "${RETIRADAS_DATABASE_URL:-}" || { echo "RETIRADAS_DATABASE_URL is required for the read-only REVO import"; exit 1; }
           grep -q '^NEXO_REVO_SYNC_ENABLED=' /opt/nexo/shared/nexo.env || printf '\nNEXO_REVO_SYNC_ENABLED=1\nNEXO_REVO_SYNC_INTERVAL_MS=21600000\n' >> /opt/nexo/shared/nexo.env
-          if ! sudo -u nexo env DATABASE_URL="$DATABASE_URL" RETIRADAS_DATABASE_URL="$RETIRADAS_DATABASE_URL" node "$release/src/scripts/syncRevoStructure.js" >/tmp/nexo-revo-sync-$sha.log 2>&1; then
+          if ! sudo -u nexo env DATABASE_URL="$DATABASE_URL" RETIRADAS_DATABASE_URL="$RETIRADAS_DATABASE_URL" node "$release/dist/server/scripts/syncRevoStructure.js" >/tmp/nexo-revo-sync-$sha.log 2>&1; then
             cat /tmp/nexo-revo-sync-$sha.log
             exit 1
           fi
