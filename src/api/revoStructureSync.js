@@ -114,7 +114,6 @@ async function upsertStructure(client, sourceData) {
   for (const [regionalId, config] of teamConfigs) await client.query('UPDATE regionals SET team_config=$1,updated_at=now() WHERE id=$2 AND manual_override=false', [JSON.stringify(config), regionalId]);
   const currentSourceIds = [...new Set(sourceResponsibles.map(sourceId).filter(Boolean))];
   if (currentSourceIds.length) await client.query(`UPDATE regional_responsibles SET active=false,updated_at=now() WHERE source_system='revo' AND manual_override=false AND source_id IS NOT NULL AND source_id <> ALL($1::text[])`, [currentSourceIds]);
-  else await client.query(`UPDATE regional_responsibles SET active=false,updated_at=now() WHERE source_system='revo' AND manual_override=false AND source_id IS NOT NULL`);
   return { regionalMap, regionalsImported, citiesImported, responsiblesImported };
 }
 
