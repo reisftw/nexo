@@ -1667,8 +1667,8 @@ function App() {
         <div className="sidebar-bottom">
           <span className="dot" />
           <div>
-            <b>HubSoft conectado</b>
-            <small>Leitura em modo somente leitura</small>
+            <b>NEXO · 2.0</b>
+            <small>Ambiente de produção</small>
           </div>
         </div>
       </aside>
